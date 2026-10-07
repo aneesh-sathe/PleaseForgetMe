@@ -103,4 +103,6 @@ docs/           SPEC.md PLAN.md decisions/
   default; both limits must be `None` for this study.
 - deepagents `BaseSandbox` async methods route through `aexecute`/`aupload_files`/`adownload_files`;
   implement those natively over Harbor's async environment.
+- `ChatOpenRouter(timeout=...)` is in **milliseconds** (maps to SDK `timeout_ms`); seconds silently
+  become sub-second timeouts that retry for minutes.
 - Harbor's verifier reward is a single 0/1; per-test results come from our probe runner's junit XML.

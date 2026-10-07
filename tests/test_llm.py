@@ -110,3 +110,4 @@ def test_make_chat_model_pins_provider(cfg: RunConfig) -> None:
     model = make_chat_model(cfg, api_key="sk-test")
     assert model.openrouter_provider == {"order": ["DeepSeek"], "allow_fallbacks": False}  # type: ignore[attr-defined]
     assert model.reasoning == {"effort": "medium"}  # type: ignore[attr-defined]
+    assert model.request_timeout == cfg.request_timeout_sec * 1000  # type: ignore[attr-defined]
