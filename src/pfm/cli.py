@@ -48,6 +48,28 @@ def convert(
     typer.echo(convert_task(tasks_dir / task_id, upstream, out))
 
 
+@app.command("validate-task")
+def validate_task_cmd(
+    task_id: str,
+    tasks_dir: Annotated[Path, typer.Option()] = TASKS_DIR,
+    upstream: Annotated[Path, typer.Option(help="Upstream checkout root")] = UPSTREAM_DIR,
+    out: Annotated[Path, typer.Option()] = BUILD_DIR,
+) -> None:
+    """Check in Docker that probes discriminate gold from each xprime patch."""
+    from pfm.validate import validate_task
+
+    report = validate_task(tasks_dir / task_id, upstream, out)
+    for unit, tests in report.core.items():
+        typer.echo(f"core[{unit}]: {len(tests)} tests")
+    typer.echo(f"variant rewards: {report.variants}")
+    for w in report.warnings:
+        typer.echo(f"WARNING: {w}")
+    for e in report.errors:
+        typer.echo(f"ERROR: {e}", err=True)
+    typer.echo("OK" if report.ok else "FAILED")
+    raise typer.Exit(0 if report.ok else 1)
+
+
 @app.command()
 def score(
     trial_dirs: list[Path],
