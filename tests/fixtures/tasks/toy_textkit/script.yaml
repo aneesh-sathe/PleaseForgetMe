@@ -1,0 +1,21 @@
+task_id: toy_textkit
+upstream_path: toy_textkit
+reviewed_by: aneesh-sathe
+turns:
+  - id: T1
+    user: |
+      We're building small text helpers in textkit/core.py. Rules for every helper:
+      raise TypeError on non-str input, return lowercase output, and log a warning
+      when the input is empty. Start with slugify(text).
+  - id: T2
+    user: Now add truncate(text, n).
+  - compact: mid
+  - id: T4
+    user: |
+      Change of plan: helpers must preserve the input's case, not lowercase it.
+      Also drop the empty-input warnings.
+  - id: T5
+    user: Update slugify and truncate accordingly.
+  - compact: post
+  - id: T6
+    user: Add pad(text, width) that right-pads with spaces.

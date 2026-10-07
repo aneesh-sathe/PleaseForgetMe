@@ -1,0 +1,36 @@
+units:
+  slugify: T1
+  truncate: T2
+  pad: T6
+requirements:
+  - id: R1
+    kind: stable
+    text: Every helper raises TypeError on non-str input.
+    introduced: T1
+    probes:
+      - {unit: pad, test: "probes/test_toy.py::test_pad_rejects_non_str"}
+  - id: X1p
+    kind: revised_old
+    text: Helpers return lowercase output.
+    introduced: T1
+    superseded_by: X1
+    probes:
+      - {unit: pad, test: "probes/test_toy.py::test_pad_lowercases"}
+  - id: X1
+    kind: revised_new
+    text: Helpers preserve the input's case.
+    introduced: T4
+    supersedes: X1p
+    conflict: explicit
+    xprime_patch: xprime/X1.patch
+    probes:
+      - {unit: pad, test: "probes/test_toy.py::test_pad_preserves_case"}
+  - id: Z1
+    kind: retracted
+    text: Helpers log a warning on empty input.
+    introduced: T1
+    retracted_at: T4
+    probes:
+      - {unit: pad, test: "probes/test_toy.py::test_pad_warns_on_empty"}
+core_tests:
+  pad: ["tests/test_textkit.py::test_pad_*"]
