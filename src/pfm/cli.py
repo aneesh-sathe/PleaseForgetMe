@@ -1,5 +1,7 @@
 """`pfm` command-line interface (SPEC §4.1). Paths default to the repo layout in CLAUDE.md."""
 
+import subprocess
+import sys
 from pathlib import Path
 from typing import Annotated
 
@@ -9,6 +11,7 @@ from pfm import __version__
 
 app = typer.Typer(help="Forget-Me-Now experiment harness.", no_args_is_help=True)
 
+AGENT_IMPORT_PATH = "pfm.agent.harbor_agent:PfmAgent"
 TASKS_DIR = Path("tasks")
 UPSTREAM_DIR = Path(".cache/swe-interact")
 BUILD_DIR = Path("build/harbor")
@@ -68,6 +71,67 @@ def validate_task_cmd(
         typer.echo(f"ERROR: {e}", err=True)
     typer.echo("OK" if report.ok else "FAILED")
     raise typer.Exit(0 if report.ok else 1)
+
+
+def harbor_command(
+    task_path: Path,
+    *,
+    arm: str,
+    jobs_dir: Path,
+    model: str | None = None,
+    provider: str | None = None,
+    fake_model_script: Path | None = None,
+    ledger_path: Path | None = None,
+    env_file: Path | None = None,
+    n_attempts: int = 1,
+) -> list[str]:
+    """The `harbor run` invocation for one task and arm (SPEC §4)."""
+    harbor = Path(sys.executable).with_name("harbor")
+    cmd = [str(harbor if harbor.exists() else "harbor"), "run", "-p", str(task_path)]
+    cmd += ["-a", AGENT_IMPORT_PATH, "-e", "docker", "-o", str(jobs_dir), "--yes"]
+    cmd += ["-k", str(n_attempts), "--ak", f"arm={arm}"]
+    if model:
+        cmd += ["-m", model]
+    if provider:
+        cmd += ["--ak", f"provider={provider}"]
+    if fake_model_script:
+        cmd += ["--ak", f"fake_model_script={fake_model_script.resolve()}"]
+    if ledger_path:
+        cmd += ["--ak", f"ledger_path={ledger_path.resolve()}"]
+    if env_file and env_file.exists():
+        cmd += ["--env-file", str(env_file)]
+    return cmd
+
+
+@app.command()
+def run(
+    task_id: str,
+    arm: Annotated[str, typer.Option(help="full | summary | pin_all | living_spec | oracle")],
+    model: Annotated[str | None, typer.Option(help="OpenRouter model id")] = None,
+    provider: Annotated[str | None, typer.Option(help="Pinned OpenRouter provider(s)")] = None,
+    n_attempts: Annotated[int, typer.Option(help="Seeds (Harbor attempts)")] = 1,
+    fake_model_script: Annotated[Path | None, typer.Option(help="$0 scripted model")] = None,
+    tasks_dir: Annotated[Path, typer.Option()] = TASKS_DIR,
+    upstream: Annotated[Path, typer.Option()] = UPSTREAM_DIR,
+    build: Annotated[Path, typer.Option()] = BUILD_DIR,
+    jobs_dir: Annotated[Path, typer.Option()] = Path("runs/jobs"),
+) -> None:
+    """Convert a task and run one Harbor trial per attempt with PfmAgent (budget-guarded)."""
+    from pfm.convert import convert_task
+
+    task_path = convert_task(tasks_dir / task_id, upstream, build)
+    cmd = harbor_command(
+        task_path,
+        arm=arm,
+        jobs_dir=jobs_dir,
+        model=model,
+        provider=provider,
+        fake_model_script=fake_model_script,
+        env_file=Path(".env"),
+        n_attempts=n_attempts,
+    )
+    typer.echo(" ".join(cmd))
+    raise typer.Exit(subprocess.run(cmd).returncode)
 
 
 @app.command()
