@@ -1,0 +1,23 @@
+diff --git a/tests/test_textkit.py b/tests/test_textkit.py
+new file mode 100644
+index 0000000..43d7500
+--- /dev/null
++++ b/tests/test_textkit.py
+@@ -0,0 +1,17 @@
++from textkit.core import pad, slugify, truncate
++
++
++def test_slugify_joins_words():
++    assert slugify("a b  c") == "a-b-c"
++
++
++def test_truncate_cuts():
++    assert truncate("abcd", 2) == "ab"
++
++
++def test_pad_width():
++    assert pad("ab", 4) == "ab  "
++
++
++def test_pad_no_shrink():
++    assert pad("abc", 2) == "abc"
