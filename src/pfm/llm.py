@@ -43,7 +43,7 @@ def make_chat_model(cfg: RunConfig, api_key: str | None = None) -> BaseChatModel
         reasoning={"effort": cfg.reasoning_effort},
         temperature=cfg.temperature,
         max_retries=cfg.max_retries,
-        timeout=cfg.request_timeout_sec,
+        timeout=cfg.request_timeout_sec * 1000,  # ChatOpenRouter takes milliseconds
         app_title="PleaseForgetMe",
     )
 
