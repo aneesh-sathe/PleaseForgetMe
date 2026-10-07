@@ -1,0 +1,17 @@
+# Architecture Decision Records
+
+One file per decision: Context, Decision, Alternatives, Consequences. Status is `accepted`,
+`superseded by NNNN`, or `proposed`. Add a new ADR rather than rewriting an accepted one.
+
+| # | Title | Status |
+|---|---|---|
+| 0001 | Single-step tasks driven by a scripted turn driver | accepted |
+| 0002 | Agent built from LangChain + deepagents parts, not `create_deep_agent` | accepted |
+| 0003 | Task pool: unit-test-verified Python tasks | accepted |
+| 0004 | Model: DeepSeek-V4.1-Flash on a pinned provider | accepted |
+| 0005 | Compacted context = shared summary + arm slot, equal caps | accepted |
+| 0006 | Requirement extraction from user turns only, shared cache | accepted |
+| 0007 | Scripts built from cross-cutting rules with phased units | accepted |
+| 0008 | Symmetric probes and conditional scoring | accepted |
+| 0009 | Context ceiling is a safety limit, not the compaction trigger | accepted |
+| 0010 | Local Docker on Apple Silicon as the only compute | accepted |

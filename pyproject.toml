@@ -1,0 +1,57 @@
+[project]
+name = "pfm"
+version = "0.1.0"
+description = "Forget-Me-Now: forgetting vs stale-requirement adherence under context compaction in coding agents"
+authors = [
+    { name = "Aneesh Sathe" },
+    { name = "Akarsh Gupta" },
+]
+requires-python = ">=3.13"
+dependencies = [
+    "deepagents==0.7.23",
+    "harbor==0.24.0",
+    "langchain==1.4.3",
+    "langchain-openrouter==0.2.9",
+    "pydantic>=2.9",
+    "pyyaml>=6",
+    "typer>=0.15",
+]
+
+[project.scripts]
+pfm = "pfm.cli:app"
+
+[build-system]
+requires = ["uv_build>=0.12.15,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "numpy>=2.5.3",
+    "pre-commit>=4.6.2",
+    "pyright>=1.1.414",
+    "pytest>=9.1.1",
+    "pytest-asyncio>=1.4.0",
+    "ruff>=0.16.10",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+extend-exclude = [".claude", ".cache", "build", "runs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "ASYNC", "PT"]
+
+[tool.pyright]
+include = ["src", "tests", "analysis"]
+pythonVersion = "3.13"
+typeCheckingMode = "standard"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "docker: needs a running local Docker daemon (not run in CI)",
+]
+addopts = "-ra"

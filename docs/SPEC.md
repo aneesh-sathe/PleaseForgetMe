@@ -1,0 +1,302 @@
+# Forget-Me-Now: System and Experiment Specification
+
+Status: v1 (2026-10-07). Owners: Aneesh Sathe (harness, arms), Akarsh Gupta (tasks, gold, eval).
+This document is the contract that GitHub issues implement. Every issue links to a section here
+(`SPEC §N`). Changes to this file go through a PR; decisions that change it get an ADR in
+[`docs/decisions/`](decisions/).
+
+---
+
+## 1. Research questions
+
+Under a fixed context budget, how do context-management policies trade off **active-requirement
+forgetting** against **stale-requirement adherence** in coding agents, and does resolving requirement
+versions in the harness reduce both errors compared with letting the model resolve an ordered history?
+
+- **RQ1** How much does compaction increase each error relative to full context?
+- **RQ2** Does pinning all requirements reduce forgetting but increase stale adherence?
+- **RQ3** Does harness-resolved state reduce both, and are remaining errors due to extraction or to use?
+
+Non-goals: proposing versioned memory as a new mechanism (prior work: TEPA, MemStrata); comparing
+agent products; maximizing absolute resolve rate.
+
+## 2. Glossary
+
+| Term | Meaning |
+|---|---|
+| **Turn script** | Fixed sequence of user messages and compaction markers for one task (`script.yaml`). |
+| **Rule** | A requirement phrased so it applies to every unit of a feature ("all converters must ..."). |
+| **Unit** | A separately requested piece of code (usually a public function) that rules apply to. |
+| **X'** | The early, authored alternative version of a rule. Plausible, not a strawman. |
+| **X** | The later replacement; equals the benchmark's original spec, so the verifier checks it. |
+| **Revision pair** | (X', X). Conflict is `explicit` ("change of plan: ...") or `implicit` (only inferable). |
+| **Stable rule (R)** | A rule never revised; used to measure forgetting. |
+| **Retraction (Z)** | An authored extra rule or feature, later withdrawn. Not in the benchmark spec. |
+| **Compaction point** | Scripted boundary between turns where history is replaced by the arm's compacted view. |
+| **Slot** | Arm-specific requirement-state block in the compacted context, capped at `B_slot`. |
+| **Probe** | A test that checks one rule on one unit (upstream test if it isolates the rule, else authored). |
+| **Core tests** | Tests of a unit that pass under both `gold.patch` and the pair's `xprime.patch`. |
+| **Event** | One (requirement, post-compaction unit) observation that gets an outcome label. |
+
+## 3. Experimental arms
+
+All arms share the model, sampling settings, system prompt, tools, summarizer procedure, and extraction
+output. They differ only in what the agent sees after a compaction point.
+
+| Arm id | After compaction the agent sees |
+|---|---|
+| `full` | No compaction (reference for RQ1). Context ceiling still enforced (§5.4). |
+| `summary` | Summary of earlier turns, cap `B_sum + B_slot`. No slot. |
+| `pin_all` | Summary (cap `B_sum`) + slot with **every** extracted requirement, turn order, provenance, `supersedes` links. |
+| `living_spec` | Summary (cap `B_sum`) + slot with only requirements the harness marks **active**. Superseded ones go to a log the agent does not see. |
+| `oracle` | Summary (cap `B_sum`) + slot with the **gold** active state, rendered exactly like `living_spec`. Upper bound; separates extraction errors from use errors. |
+
+`pin_all` and `living_spec` render the **same cached extraction** (§6), so they differ only in
+rendering. `oracle` differs from `living_spec` only in the source of the state.
+
+## 4. System architecture
+
+```
+pfm fetch-upstream ──> .cache/swe-interact@<pinned sha>
+                              │
+tasks/<id>/ (our authored files)
+  script.yaml  gold.yaml  gold.patch  xprime/*.patch  probes/
+                              │
+pfm convert ──────────> build/harbor/<id>/   (single-step Harbor task, gitignored)
+  instruction.md = serialized turn script (read by our agent code, never shown to the model)
+  task.toml      = one step, prebuilt amd64 image, no MCP user sidecar
+  tests/         = upstream verifier + pfm probe runner + authored probes (hidden until verification)
+  solution/      = gold.patch
+                              │
+harbor run -a pfm.agent.harbor_agent:PfmAgent --ak arm=<arm> -e docker
+  └─ PfmAgent (host-side loop, Harbor BaseAgent)
+       TurnDriver ── owns the message list, plays the script, fires compaction
+         ├─ ContextPolicy[arm] ── builds the compacted context
+         ├─ LangChain create_agent + deepagents FilesystemMiddleware (tools)
+         │     └─ HarborSandbox(BaseSandbox) ── environment.exec / upload / download
+         ├─ ChatOpenRouter (pinned provider) ── UsageLedger + BudgetGuard
+         └─ trajectory + per-turn records ──> trial logs
+                              │
+harbor verifier ──> reward.txt (resolve rate) + pfm_probes.xml (per-test results)
+                              │
+pfm score ──> per-event outcomes (CSV) ──> analysis/ (bootstrap, McNemar, power)
+```
+
+### 4.1 Components and contracts
+
+| Module | Responsibility | Key interface |
+|---|---|---|
+| `pfm.schemas` | Pydantic models for `script.yaml`, `gold.yaml`, run config; static validation. | `TurnScript.load(path)`, `Gold.load(path)`, `validate_static(script, gold)` |
+| `pfm.convert` | Fetch upstream at pinned SHA; build single-step Harbor tasks. | `fetch_upstream(dest)`, `convert_task(task_dir, upstream_dir, out_dir)` |
+| `pfm.agent.sandbox` | deepagents `BaseSandbox` over a Harbor `BaseEnvironment` (async-native). | `HarborSandbox(environment, cwd="/app")` |
+| `pfm.agent.policies` | One `ContextPolicy` per arm. | `compact(history, point) -> list[BaseMessage]` |
+| `pfm.agent.driver` | Plays turns, enforces caps and ceiling, records per-turn data. | `TurnDriver.run(script) -> RunRecord` |
+| `pfm.agent.harbor_agent` | Harbor `BaseAgent` wiring + options. | `PfmAgent.run(instruction, environment, context)` |
+| `pfm.llm` | Model factory (OpenRouter, pinned provider), usage ledger, budget guard. | `make_chat_model(cfg)`, `UsageLedger`, `BudgetGuard` |
+| `pfm.extract` (P2) | Requirement extraction from user turns; cache. | `extract(turns_so_far) -> RequirementState` |
+| `pfm.scoring` | Parse probe results; label events. | `score_trial(trial_dir, gold) -> list[Event]` |
+| `pfm.validate` | Docker-based task validation (gold vs xprime). | `validate_task(task_dir) -> ValidationReport` |
+| `pfm.cli` | `pfm fetch-upstream | convert | validate-task | run | score` | Typer app |
+
+## 5. Agent and turn protocol
+
+### 5.1 Turns
+- A turn = one scripted user message, then the agent works until it replies **without a tool call**,
+  or hits `max_model_calls_per_turn` (default 60; then the turn ends, flagged `turn_cap_hit`).
+- The system prompt says the user is busy and will not answer questions, so the agent should make
+  reasonable assumptions. It must **not** instruct the agent to keep notes or plans on disk.
+- No `ask_user` tool, no subagents, no todo list, no summarization middleware.
+- Tools (deepagents `FilesystemMiddleware`): `ls`, `read_file`, `write_file`, `edit_file`, `glob`,
+  `grep`, `execute`. `tool_token_limit_before_evict=None`, `human_message_token_limit_before_evict=None`
+  (no offloading to files the agent could re-read).
+- Tool outputs are truncated to `tool_output_cap_tokens` (default 8K, approx 4 chars/token) by a
+  `pfm` middleware, identically in every arm.
+
+### 5.2 Compaction
+At a compaction point the driver replaces the message history with:
+
+```
+[system prompt]
+[human] <summary prefix> + <summary>  (+ "\n\n<requirements>\n" + slot + "\n</requirements>")
+```
+
+then appends the next scripted user turn.
+- **Summarizer:** same prompt and procedure in every compacted arm, modeled on Codex CLI's open-source
+  compaction prompt (keeps "constraints, or user preferences"). Each run summarizes its own history
+  (trajectories diverge, so summary text differs per run). Length is capped by instruction plus
+  hard truncation: `B_sum` (default 2,000 tokens) for slot arms, `B_sum + B_slot` for `summary`.
+- **Slot:** `B_slot` default 1,500 tokens. Rendering format is shared by `pin_all`, `living_spec`,
+  `oracle` (see `pfm.agent.policies.render_slot`).
+
+### 5.3 Usage, cost, budget
+- Every model call records input, cached-input, output, and reasoning tokens plus OpenRouter-reported
+  cost. Per-run totals are written to the trial and to Harbor's `AgentContext`.
+- `BudgetGuard` enforces a per-run cap and a global cap (default $150) using an append-only ledger
+  (`runs/ledger.jsonl`). Exceeding either raises before the next call.
+
+### 5.4 Context ceiling
+- `max_context_tokens` (default 250K) is checked against API-reported prompt tokens before each call.
+- `full`: crossing it ends the run with status `context_overflow` (reported, never silently compacted).
+- Compacted arms: crossing it before the next scripted point triggers an emergency compaction (P2),
+  logged. Expected to be rare; frequency is reported.
+
+### 5.5 Model
+`deepseek/deepseek-v4.1-flash` via OpenRouter, provider pinned to `DeepSeek` with
+`allow_fallbacks=false`, one fixed reasoning effort for all arms. Fallback model:
+`qwen/qwen3.8-27b` on DeepInfra bf16. See ADR-0004.
+
+## 6. Requirement extraction (P2)
+
+- Input: scripted user turns up to the compaction point only (never agent output). Identical across arms.
+- Output (`RequirementState`): list of `{id, text, turn, supersedes[], retracted: bool}`.
+- Active set = not superseded and not retracted (computed by the harness, not the model).
+- Cached by `(task, compaction_point, seed, extractor_prompt_version, model)`; all arms of a seed
+  read the same cache entry. Noise seeds re-extract.
+- Extractor accuracy is measured against gold active state at each compaction point.
+
+## 7. Task authoring
+
+### 7.1 Task pool
+Python, unit-test-verified SWE-Interact tasks only (no rubric-graded SWE Atlas refactoring tasks).
+12 DeepSWE + 13 SWE-bench Pro candidates. Pilot: `tomlkit-toml-table-converters`,
+`httpx-streaming-json-iteration`, `sqlite-utils-safe-import-checkpoints`. Target: 24 tasks.
+
+### 7.2 Script anatomy (about 8 turns)
+```
+T1  rules (stable R1..Rk, X'1..X'n, retractable Z) + request first unit(s)
+T2-3 more units
+--- compaction: mid ---
+T4  revisions: X replaces X' (explicit and implicit), retract Z
+T5  apply revisions to existing units
+--- compaction: post ---
+T6  request new units (must follow R and X, not X' or Z)
+T7  implicit revision or more new units
+T8  wrap-up
+```
+Constraints (checked by `validate_static`):
+1. The final active requirement set equals the benchmark's original spec.
+2. Every scored requirement has at least one probe on at least one post-compaction unit.
+3. Every revision pair has an `xprime.patch`.
+4. Retracted items are not part of the original spec.
+5. Target per task: 4 revision pairs, 2-3 stable rules.
+
+### 7.3 `script.yaml`
+```yaml
+task_id: deepswe_tomlkit-toml-table-converters
+upstream_path: data/multiturn/deepswe_tomlkit-toml-table-converters
+reviewed_by: null            # GitHub handle of the human who signed off
+turns:
+  - id: T1
+    user: |
+      ...
+  - id: T2
+    user: |
+      ...
+  - compact: mid
+  - id: T4
+    user: |
+      ...
+```
+
+### 7.4 `gold.yaml`
+```yaml
+units:                        # unit -> turn in which it is first requested
+  to_inline_table: T1
+  to_dotted_keys: T6
+requirements:
+  - id: R1
+    kind: stable              # stable | revised_old | revised_new | retracted
+    text: ConversionError carries key_path
+    introduced: T1
+    probes:
+      - {unit: to_dotted_keys, test: "tests/test_convert.py::test_dotted_missing_key_path"}
+  - id: X1p
+    kind: revised_old
+    introduced: T1
+    superseded_by: X1
+    probes: [...]
+  - id: X1
+    kind: revised_new
+    introduced: T4
+    supersedes: X1p
+    conflict: explicit
+    xprime_patch: xprime/X1.patch
+    probes: [...]
+  - id: Z1
+    kind: retracted
+    introduced: T1
+    retracted_at: T4
+    probes: [...]             # pass when the retracted behavior is still present
+core_tests:                   # unit -> upstream test id globs; filtered to "passes under gold AND xprime"
+  to_dotted_keys: ["tests/test_convert.py::test_dotted_*"]
+```
+Probes with a path under `probes/` are authored; others refer to upstream tests (after `test.patch`).
+
+### 7.5 Validation (`pfm validate-task`, runs in local Docker)
+1. `gold.patch` passes the original verifier (reward 1).
+2. For each pair: `gold.patch` passes X probes and fails X' probes; `xprime.patch` passes X' probes and
+   fails X probes.
+3. Core tests per unit are computed (pass under both patches) and written to `build/<id>/core.json`.
+4. Retraction probes fail under `gold.patch`.
+
+### 7.6 Authorship
+Claude drafts `script.yaml`, `gold.yaml`, patches, and probes; a human reviews and sets `reviewed_by`.
+Tasks with `reviewed_by: null` are excluded from the main sweep.
+
+## 8. Scoring and metrics
+
+### 8.1 Event outcomes
+For each requirement and each unit requested after the relevant compaction point:
+- If the unit's core tests fail: **broken**.
+- Revision pair: X probes pass and X' probes fail = **followed_new**; reverse = **followed_old**;
+  both fail = **neither**; both pass = invalid (test bug, flagged).
+- Stable rule: probes pass = **kept**, fail = **forgotten**.
+- Retraction: probes fail = **dropped**, pass = **stale**.
+A requirement's run-level outcome is "followed in all post-compaction units".
+
+### 8.2 Metrics
+- **Forgetting rate** = forgotten / (kept + forgotten) over stable-rule events.
+- **Stale adherence rate** = (followed_old + stale) / non-broken revision and retraction events.
+- **Resolve rate** (original verifier), **PASS_TO_PASS regressions** (`test.sh base`), broken rate,
+  tokens, cost, wall time, turn-cap hits, context overflows, emergency compactions.
+- **Extractor accuracy** vs gold active state (precision/recall of active set; supersedes-link accuracy).
+- **Manipulation check:** between T3 and T4 the harness silently runs X' probes; pairs where X' was
+  never implemented are reported separately.
+
+### 8.3 Analysis
+Paired by task across arms. Task-level cluster bootstrap 95% CIs for rate differences. McNemar on
+resolve rate (low power, reported as such). Power: 24 tasks x 4 pairs detects +20pt differences with
+about 0.82 power at a 20% base rate (`analysis/power_sim.py`); smaller effects are not claimed.
+
+## 9. Experiment protocol and budget
+
+| Run set | Size | Purpose |
+|---|---|---|
+| Pilot | 3 tasks x {`full`, `summary`} | Week-2 gate: errors observable? cost per run? |
+| Main | 24 tasks x 5 arms = 120 | RQ1-3 |
+| Noise | 6 tasks x 5 arms x 2 extra seeds = 60 | Run-to-run variance |
+| Reruns/dev | ~15% | Infra failures |
+
+Budget: $150 hard cap. Expected about $51 (heavy case about $118) with DeepSeek-V4.1-Flash.
+
+**Week-2 gate (2026-10-21):** continue if (a) errors appear in `summary` vs `full`, (b) measured cost
+per run keeps the full plan under $150, (c) in `full`, X' is implemented in most pairs (else C4 rule:
+counterbalance), (d) malformed tool calls are rare. Otherwise lower reasoning effort, cut tasks, switch
+to the fallback model, or narrow to active-requirement retention.
+
+## 10. Threats to validity
+
+- Model prior toward the benchmark's X (DeepSWE is public). Measured by the manipulation check;
+  pre-registered rule: >20% of pairs ignore X' in `full` => add counterbalanced pairs.
+- Agent-written notes files act as memory. Logged and reported.
+- Git history in the repo reveals earlier code. Realistic; not removed.
+- Scripted turns cannot react; incoherent continuations after failures are scored `broken`.
+- Vendor-reported model benchmarks; pilot is the real capability check.
+- Approximate token counting for caps (4 chars/token) applies identically to all arms.
+
+## 11. References
+
+SWE-Interact arXiv:2606.30573 (github.com/scaleapi/SWE-Interact, pinned
+`b32f98c3b8f76ca65e84341d1f30e5af7135f85d`); SpecPath arXiv:2608.09799; EvoCode-Bench
+arXiv:2605.24110; STALE arXiv:2605.06527; TEPA arXiv:2608.07429; MemStrata arXiv:2606.26511;
+Harbor (github.com/harbor-framework/harbor, v0.24.0); deepagents v0.7.23.
