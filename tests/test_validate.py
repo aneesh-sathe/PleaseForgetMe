@@ -1,0 +1,87 @@
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from pfm.schemas import Gold
+from pfm.validate import VariantResult, evaluate, validate_task
+
+FIXTURES = Path(__file__).parent / "fixtures"
+TASK = FIXTURES / "tasks" / "toy_textkit"
+P, F = "passed", "failed"
+CORE = {"tests/test_textkit.py::test_pad_width": P, "tests/test_textkit.py::test_pad_no_shrink": P}
+
+
+def probes(rejects: str, lower: str, preserve: str, warns: str) -> dict[str, str]:
+    p = "probes/test_toy.py::"
+    return {
+        **CORE,
+        p + "test_pad_rejects_non_str": rejects,
+        p + "test_pad_lowercases": lower,
+        p + "test_pad_preserves_case": preserve,
+        p + "test_pad_warns_on_empty": warns,
+    }
+
+
+def good_variants() -> dict[str, VariantResult]:
+    return {
+        "base": VariantResult("base", 0.0, {}),
+        "gold": VariantResult("gold", 1.0, probes(P, F, P, F)),
+        "xprime:X1": VariantResult("xprime:X1", 0.0, probes(P, P, F, F)),
+    }
+
+
+def test_discriminating_probes_pass_validation() -> None:
+    report = evaluate(Gold.load(TASK / "gold.yaml"), good_variants(), "toy_textkit")
+    assert report.errors == []
+    assert report.core == {"pad": sorted(CORE)}
+
+
+@pytest.mark.parametrize(
+    ("variant", "results", "message"),
+    [
+        ("gold", probes(P, P, P, F), "gold: X1p probes should fail"),
+        ("gold", probes(P, F, F, F), "gold: X1 probes should pass"),
+        ("gold", probes(P, F, P, P), "gold: Z1 probes should fail"),
+        ("gold", probes(F, F, P, F), "gold: R1 probes should pass"),
+        ("xprime:X1", probes(P, F, F, F), "xprime:X1: X1p probes should pass"),
+        ("xprime:X1", probes(P, P, P, F), "xprime:X1: X1 probes should fail"),
+        ("xprime:X1", probes(F, P, F, F), "xprime:X1: R1 probes should pass"),
+    ],
+)
+def test_non_discriminating_probes_are_caught(variant: str, results, message: str) -> None:
+    variants = good_variants()
+    variants[variant] = VariantResult(variant, variants[variant].reward, results)
+    report = evaluate(Gold.load(TASK / "gold.yaml"), variants, "toy_textkit")
+    assert any(message in e for e in report.errors), report.errors
+
+
+def test_gold_must_pass_original_verifier() -> None:
+    variants = good_variants()
+    variants["gold"].reward = 0.0
+    report = evaluate(Gold.load(TASK / "gold.yaml"), variants, "toy_textkit")
+    assert any("does not pass the original verifier" in e for e in report.errors)
+
+
+def test_core_excludes_tests_that_depend_on_the_rule() -> None:
+    variants = good_variants()
+    variants["xprime:X1"].results["tests/test_textkit.py::test_pad_width"] = F
+    report = evaluate(Gold.load(TASK / "gold.yaml"), variants, "toy_textkit")
+    assert report.core == {"pad": ["tests/test_textkit.py::test_pad_no_shrink"]}
+
+
+def docker_available() -> bool:
+    if shutil.which("docker") is None:
+        return False
+    return subprocess.run(["docker", "info"], capture_output=True).returncode == 0
+
+
+@pytest.mark.docker
+@pytest.mark.skipif(not docker_available(), reason="Docker daemon not running")
+def test_validate_toy_task_in_docker(tmp_path: Path) -> None:
+    report = validate_task(TASK, FIXTURES / "upstream", tmp_path / "build")
+    assert report.errors == [], report.errors
+    assert report.variants == {"base": 0.0, "gold": 1.0, "xprime:X1": 1.0}
+    assert report.core["pad"] == sorted(CORE)
+    assert (tmp_path / "build" / "toy_textkit" / "core.json").exists()
