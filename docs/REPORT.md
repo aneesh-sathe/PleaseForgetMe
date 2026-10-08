@@ -67,6 +67,9 @@ tests check which version of each requirement the final code follows.
 - The experiment pipeline works end to end on a laptop (Apple Silicon, local Docker).
 - The first pilot task (tomlkit) is authored and validated; two more are in progress.
 - No paid model runs yet; all runs so far used free models or scripted test models ($0 spent).
+- Free models cannot complete a full-size task: OpenRouter allows 50 free requests per day without
+  credits, and one task needs well over 100. The next real run needs either OpenRouter credits or
+  the planned paid smoke run.
 
 ## 6. Future scope
 
@@ -119,3 +122,7 @@ tests check which version of each requirement the final code follows.
 - Design lesson: the early alternative (X') must change one local behavior. A global alternative
   (for example "return a copy instead of editing in place") breaks most of the benchmark's own tests
   and makes it impossible to tell memory errors from broken code.
+- Re-ran the full-size task to confirm the retry fix: retries now happen automatically, and runs
+  that end early are scored as "missing" rather than crashing the analysis. The run itself stopped
+  at OpenRouter's free-tier daily limit (50 requests/day without credits), so free models are only
+  suitable for small flow checks; full-size runs need credits or the paid model.
