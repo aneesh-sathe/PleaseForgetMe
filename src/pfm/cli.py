@@ -148,4 +148,5 @@ def score(
     core = build / task_id / CORE_FILE
     events = [e for t in trial_dirs for e in score_trial(t, tasks_dir / task_id, core)]
     write_events(events, out)
-    typer.echo(f"{len(events)} events -> {out}")
+    missing = sum(e.outcome == "missing" for e in events)
+    typer.echo(f"{len(events)} events ({missing} missing) -> {out}")

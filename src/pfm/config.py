@@ -33,6 +33,10 @@ class RunConfig(BaseModel):
     temperature: float | None = None
     request_timeout_sec: int = 600
     max_retries: int = 3
+    # pfm-level retries for transient provider errors (on top of the SDK's own retries)
+    transient_retry_attempts: int = 6
+    transient_retry_base_delay_sec: float = 2.0
+    transient_retry_max_delay_sec: float = 60.0
     # Fallback prices (USD per 1M tokens) when OpenRouter does not report cost.
     price_input_per_m: float = 0.15
     price_cached_per_m: float = 0.003
