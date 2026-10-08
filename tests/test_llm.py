@@ -152,6 +152,17 @@ async def test_fatal_errors_are_not_retried(cfg: RunConfig) -> None:
     assert state["calls"] == 1
 
 
+async def test_daily_quota_is_not_retried(cfg: RunConfig) -> None:
+    class TooManyRequestsResponseError(Exception):
+        pass
+
+    async def call() -> str:
+        raise TooManyRequestsResponseError("Rate limit exceeded: free-models-per-day")
+
+    with pytest.raises(TooManyRequestsResponseError):
+        await with_transient_retries(call, cfg, sleep=no_sleep)
+
+
 async def test_retries_are_capped(cfg: RunConfig) -> None:
     cfg.transient_retry_attempts = 3
     delays: list[float] = []

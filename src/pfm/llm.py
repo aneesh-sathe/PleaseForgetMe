@@ -45,8 +45,14 @@ TRANSIENT_ERROR_NAMES = frozenset(
 )
 
 
+QUOTA_MARKERS = ("per-day", "per day")
+"""Rate-limit messages that will not clear within a retry window (e.g. free-models-per-day)."""
+
+
 def is_transient(exc: BaseException) -> bool:
-    """Provider hiccups worth retrying; auth, payment, and bad-request errors are not."""
+    """Provider hiccups worth retrying (not auth, payment, bad-request, or daily-quota errors)."""
+    if any(marker in str(exc).lower() for marker in QUOTA_MARKERS):
+        return False
     return any(cls.__name__ in TRANSIENT_ERROR_NAMES for cls in type(exc).__mro__)
 
 
