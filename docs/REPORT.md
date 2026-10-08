@@ -1,0 +1,121 @@
+# Forget-Me-Now: Research Progress Report
+
+**Do Coding Agents Keep Following Requirements the Developer Has Replaced?**
+COMPSCI 621, Fall 2026 · Aneesh Sathe, Akarsh Gupta
+Repository: github.com/aneesh-sathe/PleaseForgetMe
+
+This is a living, high-level report for reviewers (instructor, peers, us). It describes what the
+project is, what we have done, and what comes next. Implementation details live in the code and
+in `docs/SPEC.md`; design rationale lives in `docs/decisions/`. The **Progress log** at the end is
+append-only: newest entries go at the bottom.
+
+---
+
+## 1. The project in one paragraph
+
+In long coding sessions, developers add, revise, and retract requirements. When the conversation
+outgrows the model's context budget, the agent's harness must decide what to keep. Summarizing can
+**drop requirements that still apply** (forgetting), while pinning everything can **keep
+requirements the developer replaced** (stale adherence). We measure this trade-off on real,
+executable coding tasks: an agent works through a scripted multi-turn session in which some
+requirements are later replaced or withdrawn, its context is compacted at controlled points, and
+tests check which version of each requirement the final code follows.
+
+## 2. Research questions
+
+- **RQ1** How much does compaction increase each error compared with keeping the full context?
+- **RQ2** Does pinning every extracted requirement reduce forgetting but increase stale adherence?
+- **RQ3** Does letting the harness resolve which requirements are still active ("LivingSpec")
+  reduce both errors, and are the remaining errors caused by extraction or by use?
+
+## 3. Approach (high level)
+
+- **Tasks.** We start from SWE-Interact, a benchmark of multi-turn coding tasks on real repositories
+  with executable tests. We use Python tasks graded by unit tests, and turn each into a fixed script
+  of developer messages (about 8 turns).
+- **Scripted revisions.** Early in a session the developer asks for a plausible alternative X';
+  later they replace it with X, the behavior the benchmark tests check. Some replacements are
+  explicit ("change of plan"), some implicit (a new request that contradicts the old one). Some
+  requirements never change (to measure forgetting), and some are withdrawn (to measure staleness).
+- **Controlled compaction.** Context is compacted at two scripted points: between X' and X, and after
+  X. New code is requested after compaction, so it shows which rules the agent still applies.
+- **Five arms**, identical except for what the agent sees after compaction:
+  Full context · Summary only · Pin-all (every extracted requirement, ordered) · LivingSpec (only
+  requirements the harness marks active) · Oracle (hand-labeled active state; upper bound).
+- **Measurement.** Small targeted tests ("probes") check each requirement on each piece of code
+  written after compaction, and label it: followed the new version, followed the old one, neither,
+  kept or forgotten, dropped or stale. Failures of basic functionality are labeled "broken" so that
+  ordinary bugs are not counted as memory errors.
+- **Scale and statistics.** 24 tasks x 5 arms, plus repeated runs on 6 tasks to estimate noise.
+  Comparisons are paired by task with task-level bootstrap confidence intervals. A power simulation
+  shows the design can detect differences of about 20 percentage points or more; we will not claim
+  smaller effects.
+
+## 4. Where we deviate from the proposal, and why
+
+| Proposal | What we do | Why |
+|---|---|---|
+| Fork SWE-Interact's setup, including its simulated user | Replace the simulated user with fixed scripts our own agent plays | The original user speaks only when the agent asks, so compaction could not be placed reliably; its plan file would also act as hidden memory in every arm |
+| Off-the-shelf agent CLIs | Our own small agent built from LangChain and deepagents components | CLIs compact context internally, which would confound the arms |
+| GPT-5.6 Sol | DeepSeek-V4.1-Flash (open weights, served unquantized) | Budget of about $150 total; it is also the strongest affordable open model on the closest benchmark |
+| Benchmark tests score the final behavior | Targeted probe tests per requirement, validated against a reference and an alternative implementation | Separates "followed the old requirement" from ordinary bugs |
+| Compaction "between introduction and replacement" | Compaction both before and after the replacement, with new code requested afterwards | Code written before compaction persists in the repository, so errors only become observable in code written after it |
+
+## 5. Current status
+
+- **Phase:** P1 (pilot infrastructure), due 2026-10-21 (week-2 gate).
+- The experiment pipeline works end to end on a laptop (Apple Silicon, local Docker).
+- The first pilot task (tomlkit) is authored and validated; two more are in progress.
+- No paid model runs yet; all runs so far used free models or scripted test models ($0 spent).
+
+## 6. Future scope
+
+- **Next (P1, by Oct 21):** two more pilot tasks; a small paid pilot (3 tasks x Full and Summary)
+  to confirm the errors appear and measure cost per run; go/no-go gate decision.
+- **P2 (by Oct 30):** requirement extraction, then the Pin-all, LivingSpec, and Oracle arms.
+- **P3 (by Nov 6):** 24 validated tasks (at least 12 by the Nov 4 check-in).
+- **P4 (by Nov 20):** main runs (24 tasks x 5 arms) and noise runs.
+- **P5 (by Dec 4):** analysis and final report.
+- **Stretch:** replicate on a second model family (Qwen3.8-27B); test compaction triggered by token
+  count instead of scripted points.
+
+## 7. Risks and open questions
+
+- **Model capability.** If the model rarely completes the tasks, most outcomes are "broken" and the
+  errors cannot be observed. The pilot checks this before the main runs.
+- **Model priors.** The model may favor the benchmark's original behavior regardless of what it was
+  told. We measure this in the pilot and have a pre-registered plan (counterbalancing) if it is large.
+- **Statistical power.** 24 tasks detect only large effects (about 20 points or more).
+- **Scripted users cannot react** to the agent; incoherent continuations after failures are labeled
+  and reported.
+
+## 8. Where we would value feedback
+
+1. Is replacing the benchmark's interactive simulated user with fixed scripts an acceptable
+   trade of realism for control?
+2. Is a 20-point minimum detectable effect acceptable for a course project, or should we narrow the
+   study (fewer arms, more tasks) to gain power?
+3. Are explicit vs implicit replacements, plus retractions, the right taxonomy of revisions?
+
+---
+
+## Progress log
+
+### 2026-10-07: Scoping, design, and pilot infrastructure
+- Turned the proposal into a specification, a dated plan, and ten design-decision records, and set
+  up a shared repository with a 38-issue backlog split between the two of us.
+- Checked feasibility: SWE-Interact tasks run on an Apple Silicon laptop through emulation (a
+  verifier run takes about 10 seconds); no cloud compute is needed.
+- Chose the model under a ~$150 budget: DeepSeek-V4.1-Flash (estimated ~$50 for the full study,
+  ~$120 in a heavy case), with Qwen3.8-27B as a fallback.
+- Ran a power simulation: 24 tasks x 4 revision pairs detects 20-point differences with ~0.8 power.
+- Built the pipeline: task conversion, the agent and its compaction arms (Full, Summary), budget
+  tracking, probe-based scoring, and an automatic check that each task's probes really distinguish
+  the old and new requirement. 91 automated tests pass.
+- First end-to-end run with a real (free) model on a small practice task: the agent completed all
+  turns across two compactions and every requirement was scored correctly, at $0.
+- Authored and validated the first pilot task (tomlkit table converters): 4 requirement
+  replacements (2 explicit, 2 implicit), 3 unchanging rules, 1 withdrawn rule.
+- Design lesson: the early alternative (X') must change one local behavior. A global alternative
+  (for example "return a copy instead of editing in place") breaks most of the benchmark's own tests
+  and makes it impossible to tell memory errors from broken code.
