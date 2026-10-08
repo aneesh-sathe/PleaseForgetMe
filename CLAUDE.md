@@ -39,9 +39,16 @@ uv run pytest -m "not docker"                           # fast unit tests (what 
 uv run pytest -m docker                                 # Docker integration tests (local, $0)
 uv run pfm convert <task_id>                            # tasks/<id> -> build/harbor/<id>
 uv run pfm validate-task <task_id>                      # gold vs xprime checks in Docker
-uv run pfm run <task_id> --arm full                     # one paid trial via Harbor (budget-guarded)
-uv run pfm score <trial_dir>                            # label events
+uv run pfm run <task_id> --arm full                     # one trial via Harbor (budget-guarded)
+uv run pfm run <task_id> --arm summary \
+    --model dots-studio/dots-3-note-preview:free --provider AtlasCloud   # $0 flow check
+uv run pfm score <trial_dir> --task-id <task_id>        # label events -> runs/events.csv
 ```
+
+## Status (update when a phase gate passes)
+P1 infra done (#1-#9): schemas, conversion, sandbox, ledger/budget, `full` + `summary` arms, turn
+driver, probes, scoring, `validate-task`, $0 Harbor end-to-end test. Pilot task 1 (tomlkit) validates;
+awaiting human review (#10). Next: pilot tasks 2-3 (#11, #12), then the paid smoke run (#13).
 
 ## Stack (pinned in `pyproject.toml` / `uv.lock`)
 Python 3.13 · Harbor 0.24.0 (task runner, Docker env, verifier) · LangChain 1.4.3 `create_agent` ·
@@ -105,4 +112,9 @@ docs/           SPEC.md PLAN.md decisions/
   implement those natively over Harbor's async environment.
 - `ChatOpenRouter(timeout=...)` is in **milliseconds** (maps to SDK `timeout_ms`); seconds silently
   become sub-second timeouts that retry for minutes.
+- `docker run -v` needs absolute host paths; resolve paths before building docker commands.
+- X' variants must be local (change one observable behavior). A global X' (e.g. "return a copy")
+  breaks most upstream tests and leaves no rule-neutral core tests (see `docs/AUTHORING.md`).
+- The usage ledger defaults to `runs/ledger.jsonl` relative to where `harbor`/`pfm run` is launched;
+  always launch from the repo root so every run lands in the same ledger.
 - Harbor's verifier reward is a single 0/1; per-test results come from our probe runner's junit XML.
