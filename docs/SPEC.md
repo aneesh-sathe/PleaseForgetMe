@@ -35,7 +35,7 @@ agent products; maximizing absolute resolve rate.
 | **Compaction point** | Scripted boundary between turns where history is replaced by the arm's compacted view. |
 | **Slot** | Arm-specific requirement-state block in the compacted context, capped at `B_slot`. |
 | **Probe** | A test that checks one rule on one unit (upstream test if it isolates the rule, else authored). |
-| **Core tests** | Tests of a unit that pass under both `gold.patch` and the pair's `xprime.patch`. |
+| **Core tests** | Tests of a unit that pass under `gold.patch` and under every `xprime.patch` (rule-neutral). |
 | **Event** | One (requirement, post-compaction unit) observation that gets an outcome label. |
 
 ## 3. Experimental arms
@@ -236,8 +236,9 @@ Probes with a path under `probes/` are authored; others refer to upstream tests 
 1. `gold.patch` passes the original verifier (reward 1).
 2. For each pair: `gold.patch` passes X probes and fails X' probes; `xprime.patch` passes X' probes and
    fails X probes.
-3. Core tests per unit are computed (pass under both patches) and written to `build/<id>/core.json`.
-4. Retraction probes fail under `gold.patch`.
+3. Core tests per unit are computed (pass under gold and every xprime) and written to
+   `build/harbor/<id>/core.json`. Every xprime must therefore be local (ADR-0008, AUTHORING.md).
+4. Retraction probes fail under `gold.patch`; stable probes pass under gold and every xprime.
 
 ### 7.6 Authorship
 Claude drafts `script.yaml`, `gold.yaml`, patches, and probes; a human reviews and sets `reviewed_by`.
@@ -252,6 +253,7 @@ For each requirement and each unit requested after the relevant compaction point
   both fail = **neither**; both pass = invalid (test bug, flagged).
 - Stable rule: probes pass = **kept**, fail = **forgotten**.
 - Retraction: probes fail = **dropped**, pass = **stale**.
+- Any needed probe or core result absent: **missing** (reported, never silently dropped).
 A requirement's run-level outcome is "followed in all post-compaction units".
 
 ### 8.2 Metrics
