@@ -79,8 +79,9 @@ def docker_available() -> bool:
 
 @pytest.mark.docker
 @pytest.mark.skipif(not docker_available(), reason="Docker daemon not running")
-def test_validate_toy_task_in_docker(tmp_path: Path) -> None:
-    report = validate_task(TASK, FIXTURES / "upstream", tmp_path / "build")
+def test_validate_toy_task_in_docker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)  # relative build root, as the CLI uses
+    report = validate_task(TASK, FIXTURES / "upstream", Path("build"))
     assert report.errors == [], report.errors
     assert report.variants == {"base": 0.0, "gold": 1.0, "xprime:X1": 1.0}
     assert report.core["pad"] == sorted(CORE)

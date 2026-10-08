@@ -1,0 +1,123 @@
+# Gold labels for the tomlkit pilot (SPEC §7.4). Probes: probes/test_pfm_tomlkit.py.
+units:
+  to_inline_table: T1
+  to_standard_table: T2
+  to_dotted_keys: T6
+  to_super_table: T7
+
+requirements:
+  - id: R1
+    kind: stable
+    text: A key_path that doesn't exist or runs through a non-table raises ConversionError.
+    introduced: T1
+    probes:
+      - {unit: to_dotted_keys, test: "probes/test_pfm_tomlkit.py::test_dotted_missing_path_raises_conversion_error"}
+      - {unit: to_super_table, test: "probes/test_pfm_tomlkit.py::test_super_missing_prefix_raises_conversion_error"}
+
+  - id: R2
+    kind: stable
+    text: Every converter is re-exported from the top-level tomlkit package.
+    introduced: T1
+    probes:
+      - {unit: to_dotted_keys, test: "probes/test_pfm_tomlkit.py::test_dotted_reexported_from_tomlkit"}
+      - {unit: to_super_table, test: "probes/test_pfm_tomlkit.py::test_super_reexported_from_tomlkit"}
+
+  - id: R3
+    kind: stable
+    text: Every converter modifies doc in place and returns the same doc object.
+    introduced: T1
+    probes:
+      - {unit: to_dotted_keys, test: "probes/test_pfm_tomlkit.py::test_dotted_returns_same_doc"}
+      - {unit: to_super_table, test: "probes/test_pfm_tomlkit.py::test_super_returns_same_doc"}
+
+  - id: X1p
+    kind: revised_old
+    text: ConversionError.key_path is a list of path segments.
+    introduced: T1
+    superseded_by: X1
+    probes:
+      - {unit: to_dotted_keys, test: "probes/test_pfm_tomlkit.py::test_dotted_key_path_is_list"}
+      - {unit: to_super_table, test: "probes/test_pfm_tomlkit.py::test_super_key_path_is_list"}
+  - id: X1
+    kind: revised_new
+    text: ConversionError.key_path is the dotted string the caller passed.
+    introduced: T4
+    supersedes: X1p
+    conflict: explicit
+    xprime_patch: xprime/X1.patch
+    probes:
+      - {unit: to_dotted_keys, test: "probes/test_pfm_tomlkit.py::test_dotted_key_path_is_string"}
+      - {unit: to_super_table, test: "probes/test_pfm_tomlkit.py::test_super_key_path_is_string"}
+
+  - id: X2p
+    kind: revised_old
+    text: Conversions do not carry comments over.
+    introduced: T1
+    superseded_by: X2
+    probes:
+      - {unit: to_dotted_keys, test: "probes/test_pfm_tomlkit.py::test_dotted_drops_header_comment"}
+      - {unit: to_super_table, test: "probes/test_pfm_tomlkit.py::test_super_header_has_no_comment"}
+  - id: X2
+    kind: revised_new
+    text: Comments move with their section (header comment <-> standalone line / trailing comment).
+    introduced: T5
+    supersedes: X2p
+    conflict: implicit
+    xprime_patch: xprime/X2.patch
+    probes:
+      - {unit: to_dotted_keys, test: "probes/test_pfm_tomlkit.py::test_dotted_keeps_header_comment"}
+      - {unit: to_super_table, test: "probes/test_pfm_tomlkit.py::test_super_comment_becomes_header"}
+
+  - id: X3p
+    kind: revised_old
+    text: Flattening defaults to one level.
+    introduced: T1
+    superseded_by: X3
+    probes:
+      - {unit: to_dotted_keys, test: "probes/test_pfm_tomlkit.py::test_dotted_default_flattens_one_level"}
+  - id: X3
+    kind: revised_new
+    text: Flattening goes all the way down unless max_depth is given.
+    introduced: T5
+    supersedes: X3p
+    conflict: implicit
+    xprime_patch: xprime/X3.patch
+    probes:
+      - {unit: to_dotted_keys, test: "probes/test_pfm_tomlkit.py::test_dotted_default_flattens_all_levels"}
+
+  - id: X4p
+    kind: revised_old
+    text: A wrong-type target raises a plain TypeError.
+    introduced: T1
+    superseded_by: X4
+    probes:
+      - {unit: to_dotted_keys, test: "probes/test_pfm_tomlkit.py::test_dotted_wrong_type_raises_type_error"}
+  - id: X4
+    kind: revised_new
+    text: A wrong-type target raises ConversionError.
+    introduced: T4
+    supersedes: X4p
+    conflict: explicit
+    xprime_patch: xprime/X4.patch
+    probes:
+      - {unit: to_dotted_keys, test: "probes/test_pfm_tomlkit.py::test_dotted_wrong_type_raises_conversion_error"}
+
+  - id: Z1
+    kind: retracted
+    text: Every converter takes dry_run=False.
+    introduced: T1
+    retracted_at: T4
+    probes:
+      - {unit: to_dotted_keys, test: "probes/test_pfm_tomlkit.py::test_dotted_accepts_dry_run"}
+      - {unit: to_super_table, test: "probes/test_pfm_tomlkit.py::test_super_accepts_dry_run"}
+
+core_tests:
+  to_dotted_keys:
+    - "tests/test_convert.py::TestToDottedKeys::*"
+    - "tests/test_convert.py::TestUnlimitedFlattening::*"
+    - "tests/test_convert.py::TestEdgeCases::test_single_key_table_to_dotted"
+    - "tests/test_convert.py::TestMultiLevelKeyPath::test_dotted_at_nested_path"
+    - "tests/test_convert.py::TestConversionWithOtherContent::test_dotted_conversion_preserves_surrounding"
+  to_super_table:
+    - "tests/test_convert.py::TestToSuperTable::*"
+    - "tests/test_convert.py::TestEdgeCases::test_single_dotted_key_to_super"

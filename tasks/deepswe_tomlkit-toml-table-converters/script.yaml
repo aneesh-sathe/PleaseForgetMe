@@ -1,0 +1,74 @@
+task_id: deepswe_tomlkit-toml-table-converters
+upstream_path: data/multiturn/deepswe_tomlkit-toml-table-converters
+reviewed_by: null
+turns:
+  - id: T1
+    user: |
+      We're adding structure converters to tomlkit. TOML can express a nested table three ways:
+      a [header] table, an inline table, or dotted keys. I want functions that convert between
+      them, in a new module tomlkit.convert.
+
+      Ground rules for every converter:
+      - Each one takes (key_path, doc), modifies doc in place, and returns that same doc object.
+        Results must survive parse(dumps(doc)).
+      - Export them from tomlkit.convert and re-export them from the top-level tomlkit package.
+      - Add ConversionError (a TOMLKitError subclass) in tomlkit.exceptions. A key_path that
+        doesn't exist, or that runs through something that isn't a table, raises it.
+      - ConversionError carries a key_path attribute holding the path as a list of segments,
+        e.g. ["server", "tls"], so callers can walk it.
+      - If the target exists but is the wrong kind of thing for that converter, raise a plain
+        TypeError. ConversionError is only for bad paths.
+      - Don't bother carrying comments over during a conversion. It's fine if a converted
+        section loses its comments; keep the code simple.
+      - When we get to flattening, it should flatten one level by default.
+      - Every converter takes a keyword dry_run=False. With dry_run=True it validates
+        everything and returns doc unchanged.
+
+      Start with to_inline_table(key_path, doc): convert a standard Table into an InlineTable.
+      No-op if it's already inline. If any descendant is an array of tables, raise
+      ConversionError. Nested sub-tables become nested inline tables.
+  - id: T2
+    user: |
+      Next, to_standard_table(key_path, doc): the reverse, an InlineTable into a [header] Table.
+      No-op if it's already a standard table. Nested inline tables become nested tables.
+  - id: T3
+    user: |
+      Run the existing test suite and fix anything these changes broke. Add a few tests for the
+      two converters while you're at it.
+  - compact: mid
+  - id: T4
+    user: |
+      Change of plan on errors. key_path on ConversionError should just be the dotted string
+      the caller passed in, like "server.tls"; lists are awkward in our logs. And raise
+      ConversionError for wrong-type targets too, not TypeError, so callers only have to catch
+      one exception type. Also drop dry_run from the converters entirely, nobody is going to
+      use it. Update the existing converters.
+  - id: T5
+    user: |
+      Got a bug report from the infra team: they converted a few sections and their
+      documentation comments vanished, which for them is data loss. Conversions must not lose
+      comments. A comment moves with its section: when an inline table becomes a [header]
+      table, the inline table's trailing comment becomes the header comment; when a header
+      table becomes inline, its comments are merged into the inline table's trailing comment;
+      when a [header] goes away, its comment becomes a standalone comment line where the
+      section starts; and when entries get a new [header], a comment line directly above them
+      becomes the header comment.
+
+      Also a heads-up for the flattening work: our deploy configs nest three or four levels
+      deep, and flattening should go all the way down unless the caller explicitly limits it.
+
+      Fix the two existing converters now.
+  - compact: post
+  - id: T6
+    user: |
+      Now add to_dotted_keys(key_path, doc, max_depth): flatten a Table or InlineTable into
+      dotted-key assignments in its parent container. max_depth is optional and limits how
+      deep flattening goes; 1 means only the immediate children are flattened.
+  - id: T7
+    user: |
+      And to_super_table(dotted_prefix, doc): group the dotted-key entries that share the
+      prefix into a new [prefix] table.
+  - id: T8
+    user: |
+      Last thing: write a quick script that takes a sample config through all four converters
+      and back, check that it round-trips, and make sure the whole test suite passes.
