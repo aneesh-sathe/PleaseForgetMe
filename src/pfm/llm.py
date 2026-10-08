@@ -5,7 +5,9 @@ calls (summarizer, extractor) via `MeteredModel.ainvoke`. Each call is checked a
 `BudgetGuard` first and recorded in the append-only ledger afterwards.
 """
 
+import asyncio
 import json
+import logging
 import os
 import time
 from collections.abc import Awaitable, Callable, Sequence
@@ -18,6 +20,60 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 
 from pfm.config import RunConfig
+
+logger = logging.getLogger(__name__)
+
+TRANSIENT_ERROR_NAMES = frozenset(
+    {
+        # OpenRouter SDK (openrouter.errors). ResponseValidationError covers 200 responses whose
+        # body is an error payload such as `provider_unavailable`.
+        "ResponseValidationError",
+        "ProviderOverloadedResponseError",
+        "ServiceUnavailableResponseError",
+        "BadGatewayResponseError",
+        "InternalServerResponseError",
+        "RequestTimeoutResponseError",
+        "EdgeNetworkTimeoutResponseError",
+        "TooManyRequestsResponseError",
+        "NoResponseError",
+        # httpx transport failures
+        "ConnectError",
+        "ReadError",
+        "ReadTimeout",
+        "RemoteProtocolError",
+    }
+)
+
+
+def is_transient(exc: BaseException) -> bool:
+    """Provider hiccups worth retrying; auth, payment, and bad-request errors are not."""
+    return any(cls.__name__ in TRANSIENT_ERROR_NAMES for cls in type(exc).__mro__)
+
+
+async def with_transient_retries[T](
+    call: Callable[[], Awaitable[T]],
+    cfg: RunConfig,
+    on_retry: Callable[[BaseException], None] | None = None,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> T:
+    """Run `call`, retrying transient errors with capped exponential backoff."""
+    for attempt in range(1, cfg.transient_retry_attempts + 1):
+        try:
+            return await call()
+        except Exception as exc:
+            if not is_transient(exc) or attempt == cfg.transient_retry_attempts:
+                raise
+            if on_retry is not None:
+                on_retry(exc)
+            delay = min(
+                cfg.transient_retry_base_delay_sec * 2 ** (attempt - 1),
+                cfg.transient_retry_max_delay_sec,
+            )
+            logger.warning(
+                "transient %s (attempt %d), retrying in %.0fs", type(exc).__name__, attempt, delay
+            )
+            await sleep(delay)
+    raise AssertionError("unreachable")
 
 
 class BudgetExceeded(RuntimeError):
@@ -153,10 +209,17 @@ class MeteredModel:
         self.model = model
         self.ledger = ledger
         self.guard = guard
+        self.transient_retries = 0
+
+    def _count_retry(self, _exc: BaseException) -> None:
+        self.transient_retries += 1
+
+    async def retrying[T](self, call: Callable[[], Awaitable[T]]) -> T:
+        return await with_transient_retries(call, self.ledger.cfg, on_retry=self._count_retry)
 
     async def ainvoke(self, messages: Sequence[BaseMessage], purpose: str) -> AIMessage:
         self.guard.check()
-        msg = await self.model.ainvoke(list(messages))
+        msg = await self.retrying(lambda: self.model.ainvoke(list(messages)))
         if not isinstance(msg, AIMessage):
             raise TypeError(f"expected AIMessage, got {type(msg).__name__}")
         self.ledger.record(msg, purpose)
@@ -179,7 +242,7 @@ class MeteringMiddleware(AgentMiddleware):
         handler: Callable[[ModelRequest], Awaitable[ModelResponse]],
     ) -> ModelResponse:
         self.metered.guard.check()
-        response = await handler(request)
+        response = await self.metered.retrying(lambda: handler(request))
         for msg in response.result:
             if isinstance(msg, AIMessage):
                 self.metered.ledger.record(msg, "agent")

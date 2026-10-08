@@ -139,7 +139,9 @@ def score_trial(trial_dir: Path, task_dir: Path, core_path: Path | None = None) 
     script = TurnScript.load(task_dir / "script.yaml")
     gold = Gold.load(task_dir / "gold.yaml")
     run_meta = json.loads((trial_dir / "agent" / "pfm_run.json").read_text())
-    results = load_results(trial_dir / "verifier" / RESULTS_FILE)
+    results_path = trial_dir / "verifier" / RESULTS_FILE
+    # No verifier output (e.g. the agent run errored): every event is reported as `missing`.
+    results = load_results(results_path) if results_path.exists() else {}
     core = json.loads(core_path.read_text()) if core_path and core_path.exists() else None
     return score(script, gold, results, arm=run_meta["arm"], trial=trial_dir.name, core=core)
 

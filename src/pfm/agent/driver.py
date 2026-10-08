@@ -140,6 +140,7 @@ class RunRecord:
     compactions: list[CompactionRecord] = field(default_factory=list)
     usage: Usage = field(default_factory=Usage)
     usage_by_purpose: dict[str, Usage] = field(default_factory=dict)
+    transient_retries: int = 0
     transcript: list[dict[str, Any]] = field(default_factory=list)
 
     def summary(self) -> dict[str, Any]:
@@ -243,5 +244,6 @@ class TurnDriver:
             record.status, record.error = "error", f"{type(exc).__name__}: {exc}"
         record.usage = ledger.run_usage
         record.usage_by_purpose = dict(ledger.by_purpose)
+        record.transient_retries = self.metered.transient_retries
         record.transcript = messages_to_dict(history)
         return record

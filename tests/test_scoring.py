@@ -119,3 +119,10 @@ def test_score_trial_reads_harbor_layout(tmp_path: Path) -> None:
     out = tmp_path / "events.csv"
     write_events(events, out)
     assert out.read_text().splitlines()[0] == "task_id,arm,trial,requirement,kind,unit,outcome"
+
+
+def test_trial_without_verifier_results_scores_missing(tmp_path: Path) -> None:
+    trial = tmp_path / "toy__err"
+    (trial / "agent").mkdir(parents=True)
+    (trial / "agent" / "pfm_run.json").write_text(json.dumps({"arm": "full"}))
+    assert {e.outcome for e in score_trial(trial, TASK)} == {"missing"}
