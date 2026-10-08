@@ -18,7 +18,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from pfm.convert import convert_task, to_gold_test
-from pfm.schemas import Gold, Requirement
+from pfm.schemas import Gold, Requirement, TurnScript, validate_static
 from pfm.scoring import CORE_FILE, RESULTS_FILE
 
 VALIDATION_FILE = "validation.json"
@@ -125,6 +125,7 @@ def task_image(built: Path) -> str:
 def run_variant(
     image: str, built: Path, name: str, patch: Path | None, timeout: int = 3600
 ) -> VariantResult:
+    built = built.resolve()  # docker -v needs absolute host paths
     with tempfile.TemporaryDirectory() as tmp:
         out, patches = Path(tmp) / "verifier", Path(tmp) / "patch"
         out.mkdir()
@@ -172,6 +173,8 @@ def validate_task(task_dir: Path, upstream_root: Path, build_root: Path) -> Vali
         name = f"xprime:{new.id}"
         variants[name] = run_variant(image, built, name, task_dir / new.xprime_patch)
     report = evaluate(gold, variants, task_dir.name)
+    script = TurnScript.load(task_dir / "script.yaml")
+    report.warnings = validate_static(script, gold, task_dir).warnings + report.warnings
     if variants["gold"].reward != 1:
         report.errors.append(f"gold verifier output (tail):\n{variants['gold'].log_tail}")
     (built / CORE_FILE).write_text(json.dumps(report.core, indent=1))
