@@ -67,7 +67,7 @@ tests check which version of each requirement the final code follows.
 
 - **Phase:** P1 (pilot infrastructure), due 2026-10-21 (week-2 gate).
 - The experiment pipeline works end to end on a laptop (Apple Silicon, local Docker).
-- The first pilot task (tomlkit) is authored and validated; two more are in progress.
+- The first pilot task (tomlkit) is authored, validated, and reviewed; two more are in progress.
 - No paid model runs yet; all runs so far used free models or scripted test models ($0 spent).
 - Free models cannot complete a full-size task: OpenRouter allows 50 free requests per day without
   credits, and one task needs well over 100. The next real run needs either OpenRouter credits or
@@ -91,6 +91,10 @@ tests check which version of each requirement the final code follows.
 - **Model priors.** The model may favor the benchmark's original behavior regardless of what it was
   told. We measure this in the pilot and have a pre-registered plan (counterbalancing) if it is large.
 - **Statistical power.** 24 tasks detect only large effects (about 20 points or more).
+- **Code as memory.** When earlier code is updated to follow a revised rule, the agent can copy
+  that convention into new code without remembering the conversation. This is realistic but may
+  shrink the measurable errors in every arm. The pilot checks this; later tasks can favor rules
+  that existing code does not reveal.
 - **Scripted users cannot react** to the agent; incoherent continuations after failures are labeled
   and reported.
 
@@ -141,3 +145,6 @@ tests check which version of each requirement the final code follows.
 - Found and documented one quirk of the standard agent: on a Mac host it tells the model it is on
   macOS even though commands run in Linux, which would suggest the wrong command syntax. We report
   the container's operating system instead.
+- The first pilot task (tomlkit) passed human review and is cleared for the experiment. The review
+  surfaced a design risk now listed in Section 7: updated earlier code can carry revised rules
+  forward on its own ("code as memory").
