@@ -168,6 +168,9 @@ class UsageLedger:
 
     def record(self, msg: AIMessage, purpose: str) -> Usage:
         usage, source = usage_of(msg, self.cfg)
+        return self.record_usage(usage, source, purpose)
+
+    def record_usage(self, usage: Usage, source: str, purpose: str) -> Usage:
         self.run_usage.add(usage)
         self.by_purpose.setdefault(purpose, Usage()).add(usage)
         line = {

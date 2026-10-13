@@ -84,11 +84,12 @@ def harbor_command(
     ledger_path: Path | None = None,
     env_file: Path | None = None,
     n_attempts: int = 1,
+    agent_import_path: str = AGENT_IMPORT_PATH,
 ) -> list[str]:
     """The `harbor run` invocation for one task and arm (SPEC §4)."""
     harbor = Path(sys.executable).with_name("harbor")
     cmd = [str(harbor if harbor.exists() else "harbor"), "run", "-p", str(task_path)]
-    cmd += ["-a", AGENT_IMPORT_PATH, "-e", "docker", "-o", str(jobs_dir), "--yes"]
+    cmd += ["-a", agent_import_path, "-e", "docker", "-o", str(jobs_dir), "--yes"]
     cmd += ["-k", str(n_attempts), "--ak", f"arm={arm}"]
     if model:
         cmd += ["-m", model]
