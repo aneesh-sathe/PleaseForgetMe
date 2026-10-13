@@ -1,17 +1,18 @@
 """Context policies: what the agent sees after a compaction point (SPEC §3, §5.2, ADR-0005).
 
-Arms differ ONLY here. Every compacting arm uses the same `Summarizer`; slot arms add a
+Arms differ ONLY here. Messages are stock mini-swe-agent message dicts. A compacted history is
+always `[stock system message, stock instance message]`, where the instance message is rendered
+from the stock template with the compacted state as its `{{task}}`: stock instructions survive,
+the earlier conversation does not. Every compacting arm uses the same summarizer; slot arms add a
 requirement block rendered by `render_slot`.
 """
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import ClassVar, Literal
 
-from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
-
 from pfm.config import RunConfig, truncate_to_tokens
-from pfm.llm import MeteredModel
 from pfm.schemas import CompactionPoint
 
 # Adapted from Codex CLI (Apache-2.0): codex-rs/prompts/templates/compact/prompt.md
@@ -38,35 +39,18 @@ summary to assist with your own analysis:"""
 SLOT_HEADER = "Current requirements (maintained by the harness):"
 TRUNCATION_MARKER = "\n[truncated: {omitted} characters omitted]"
 
-
-class Summarizer:
-    def __init__(self, metered: MeteredModel) -> None:
-        self.metered = metered
-
-    async def summarize(
-        self, system_prompt: str, history: list[BaseMessage], cap_tokens: int
-    ) -> str:
-        prompt = SUMMARIZER_PROMPT.format(cap_tokens=cap_tokens, cap_words=int(cap_tokens * 0.75))
-        messages = [SystemMessage(system_prompt), *history, HumanMessage(prompt)]
-        reply = await self.metered.ainvoke(messages, purpose="summarizer")
-        return truncate_to_tokens(reply.text.strip(), cap_tokens, TRUNCATION_MARKER)
+Summarize = Callable[[list[dict], int], str]
+"""(messages, cap_tokens) -> summary text, using the run's model (metered)."""
+RenderInstance = Callable[[str], dict]
+"""task text -> stock instance message."""
 
 
-@dataclass
-class CompactionContext:
-    point: CompactionPoint
-    system_prompt: str
-    summarizer: Summarizer
-    cfg: RunConfig
-    slot: str | None = None
-    """Rendered requirement block for slot arms (filled by the driver in P2)."""
-
-
-def compacted_message(summary: str, slot: str | None = None) -> HumanMessage:
-    content = f"{SUMMARY_PREFIX}\n\n{summary}"
+def compacted_task(summary: str, slot: str | None = None) -> str:
+    """Text placed in the stock instance template's {{task}} after compaction."""
+    text = f"{SUMMARY_PREFIX}\n\n{summary}"
     if slot is not None:
-        content += f"\n\n<requirements>\n{slot}\n</requirements>"
-    return HumanMessage(content)
+        text += f"\n\n<requirements>\n{slot}\n</requirements>"
+    return text
 
 
 @dataclass(frozen=True)
@@ -94,14 +78,22 @@ def render_slot(entries: list[SlotEntry], cap_tokens: int) -> str:
     return truncate_to_tokens("\n".join(lines), cap_tokens, TRUNCATION_MARKER)
 
 
+@dataclass
+class CompactionContext:
+    point: CompactionPoint
+    summarize: Summarize
+    render_instance: RenderInstance
+    cfg: RunConfig
+    slot: str | None = None
+    """Rendered requirement block for slot arms (filled by the harness in P2)."""
+
+
 class ContextPolicy(ABC):
     name: ClassVar[str]
     compacts: ClassVar[bool] = True
 
     @abstractmethod
-    async def compact(
-        self, history: list[BaseMessage], ctx: CompactionContext
-    ) -> list[BaseMessage]: ...
+    def compact(self, messages: list[dict], ctx: CompactionContext) -> list[dict]: ...
 
 
 class FullContext(ContextPolicy):
@@ -110,10 +102,8 @@ class FullContext(ContextPolicy):
     name = "full"
     compacts = False
 
-    async def compact(
-        self, history: list[BaseMessage], ctx: CompactionContext
-    ) -> list[BaseMessage]:
-        return list(history)
+    def compact(self, messages: list[dict], ctx: CompactionContext) -> list[dict]:
+        return list(messages)
 
 
 class SummaryOnly(ContextPolicy):
@@ -121,12 +111,9 @@ class SummaryOnly(ContextPolicy):
 
     name = "summary"
 
-    async def compact(
-        self, history: list[BaseMessage], ctx: CompactionContext
-    ) -> list[BaseMessage]:
-        cap = ctx.cfg.b_sum + ctx.cfg.b_slot
-        summary = await ctx.summarizer.summarize(ctx.system_prompt, history, cap)
-        return [compacted_message(summary)]
+    def compact(self, messages: list[dict], ctx: CompactionContext) -> list[dict]:
+        summary = ctx.summarize(messages, ctx.cfg.b_sum + ctx.cfg.b_slot)
+        return [messages[0], ctx.render_instance(compacted_task(summary))]
 
 
 POLICIES: dict[str, type[ContextPolicy]] = {p.name: p for p in (FullContext, SummaryOnly)}

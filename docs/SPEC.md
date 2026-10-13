@@ -69,13 +69,14 @@ pfm convert ──────────> build/harbor/<id>/   (single-step Ha
   solution/      = gold.patch
                               │
 harbor run -a pfm.agent.harbor_agent:PfmAgent --ak arm=<arm> -e docker
-  └─ PfmAgent (host-side loop, Harbor BaseAgent)
-       TurnDriver ── owns the message list, plays the script, fires compaction
-         ├─ ContextPolicy[arm] ── builds the compacted context
-         ├─ LangChain create_agent + deepagents FilesystemMiddleware (tools)
-         │     └─ HarborSandbox(BaseSandbox) ── environment.exec / upload / download
-         ├─ ChatOpenRouter (pinned provider) ── UsageLedger + BudgetGuard
-         └─ trajectory + per-turn records ──> trial logs
+  └─ PfmAgent (Harbor BaseAgent, runs on the host)
+       ScriptedUserAgent = stock mini-swe-agent InteractiveAgent + stock mini.yaml (ADR-0011)
+         ├─ scripted user: next turn injected as stock "The user added a new task: ..."
+         ├─ ContextPolicy[arm] ── compaction applied right before that message
+         ├─ HarborMiniEnvironment (stock DockerEnvironment, Harbor transport) ── environment.exec
+         ├─ MeteredMiniModel(stock LitellmModel, pinned OpenRouter provider)
+         │     └─ UsageLedger + BudgetGuard + context ceiling
+         └─ stock trajectory (mini_trajectory.json) + pfm_run.json ──> trial logs
                               │
 harbor verifier ──> reward.txt (resolve rate) + pfm_probes.xml (per-test results)
                               │
@@ -88,11 +89,12 @@ pfm score ──> per-event outcomes (CSV) ──> analysis/ (bootstrap, McNemar
 |---|---|---|
 | `pfm.schemas` | Pydantic models for `script.yaml`, `gold.yaml`, run config; static validation. | `TurnScript.load(path)`, `Gold.load(path)`, `validate_static(script, gold)` |
 | `pfm.convert` | Fetch upstream at pinned SHA; build single-step Harbor tasks. | `fetch_upstream(dest)`, `convert_task(task_dir, upstream_dir, out_dir)` |
-| `pfm.agent.sandbox` | deepagents `BaseSandbox` over a Harbor `BaseEnvironment` (async-native). | `HarborSandbox(environment, cwd="/app")` |
-| `pfm.agent.policies` | One `ContextPolicy` per arm. | `compact(history, point) -> list[BaseMessage]` |
-| `pfm.agent.driver` | Plays turns, enforces caps and ceiling, records per-turn data. | `TurnDriver.run(script) -> RunRecord` |
-| `pfm.agent.harbor_agent` | Harbor `BaseAgent` wiring + options. | `PfmAgent.run(instruction, environment, context)` |
-| `pfm.llm` | Model factory (OpenRouter, pinned provider), usage ledger, budget guard. | `make_chat_model(cfg)`, `UsageLedger`, `BudgetGuard` |
+| `pfm.agent.agent` | Stock `InteractiveAgent` with the human replaced by the turn script; compaction hook. | `ScriptedUserAgent.run_script(script)` |
+| `pfm.agent.environment` | Stock `DockerEnvironment` with commands sent through Harbor. | `HarborMiniEnvironment(harbor_env, loop, cwd=...)` |
+| `pfm.agent.model` | Pass-through metering, budget, and ceiling around the stock model; summarizer. | `MeteredMiniModel`, `summarize(model, messages, cap)` |
+| `pfm.agent.policies` | One `ContextPolicy` per arm (stock message dicts). | `compact(messages, ctx) -> list[dict]` |
+| `pfm.agent.harbor_agent` | Harbor `BaseAgent` wiring + options, built from stock `mini.yaml`. | `PfmAgent.run(instruction, environment, context)` |
+| `pfm.llm` | Usage ledger and budget guard. | `UsageLedger`, `BudgetGuard` |
 | `pfm.extract` (P2) | Requirement extraction from user turns; cache. | `extract(turns_so_far) -> RequirementState` |
 | `pfm.scoring` | Parse probe results; label events. | `score_trial(trial_dir, gold) -> list[Event]` |
 | `pfm.validate` | Docker-based task validation (gold vs xprime). | `validate_task(task_dir) -> ValidationReport` |
@@ -100,27 +102,29 @@ pfm score ──> per-event outcomes (CSV) ──> analysis/ (bootstrap, McNemar
 
 ## 5. Agent and turn protocol
 
-### 5.1 Turns
-- A turn = one scripted user message, then the agent works until it replies **without a tool call**,
-  or hits `max_model_calls_per_turn` (default 60; then the turn ends, flagged `turn_cap_hit`).
-- The system prompt says the user is busy and will not answer questions, so the agent should make
-  reasonable assumptions. It must **not** instruct the agent to keep notes or plans on disk.
-- No `ask_user` tool, no subagents, no todo list, no summarization middleware.
-- Tools (deepagents `FilesystemMiddleware`): `ls`, `read_file`, `write_file`, `edit_file`, `glob`,
-  `grep`, `execute`. `tool_token_limit_before_evict=None`, `human_message_token_limit_before_evict=None`
-  (no offloading to files the agent could re-read).
-- Tool outputs are truncated to `tool_output_cap_tokens` (default 8K, approx 4 chars/token) by a
-  `pfm` middleware, identically in every arm.
+### 5.1 Turns (stock mini-swe-agent, ADR-0011)
+- The agent is stock mini-swe-agent 2.4.6: stock `InteractiveAgent`, stock `mini.yaml` prompts and
+  templates, one `bash` tool, stock output truncation (over 10,000 characters keeps head and tail).
+- Turn 1 is the stock instance message with T1 as `{{task}}`. A turn ends when the agent runs the
+  stock submit command (`echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT`); the next scripted turn is then
+  injected exactly as stock interactive mode injects a human's new task:
+  `The user added a new task: <text>`. After the last turn, stock ends the run.
+- `mode: yolo`; `step_limit` = `max_model_calls_per_turn` (60) x number of user turns, global as in
+  stock (`limits_exceeded` status). The prompt never asks the agent to keep notes on disk.
+- Documented deviations from stock: the environment reports the container's OS, not the host's
+  (stock would prescribe macOS `sed -i ''` on a Mac host); stock `cost_limit` is disabled in favor
+  of pfm's `BudgetGuard`.
 
 ### 5.2 Compaction
-At a compaction point the driver replaces the message history with:
+At a compaction point the message history is replaced, right before the next new-task message, with:
 
 ```
-[system prompt]
-[human] <summary prefix> + <summary>  (+ "\n\n<requirements>\n" + slot + "\n</requirements>")
+[stock system message]
+[stock instance message, {{task}} = <summary prefix> + <summary>
+                                    (+ "\n\n<requirements>\n" + slot + "\n</requirements>")]
 ```
 
-then appends the next scripted user turn.
+so stock instructions (how to work, how to submit) survive and the earlier conversation does not.
 - **Summarizer:** same prompt and procedure in every compacted arm, modeled on Codex CLI's open-source
   compaction prompt (keeps "constraints, or user preferences"). Each run summarizes its own history
   (trajectories diverge, so summary text differs per run). Length is capped by instruction plus
@@ -129,8 +133,8 @@ then appends the next scripted user turn.
   `oracle` (see `pfm.agent.policies.render_slot`).
 
 ### 5.3 Usage, cost, budget
-- Every model call records input, cached-input, output, and reasoning tokens plus OpenRouter-reported
-  cost. Per-run totals are written to the trial and to Harbor's `AgentContext`.
+- Every model call (agent steps and summaries) records input, cached-input, output, and reasoning
+  tokens plus OpenRouter-reported cost. Transient provider errors use stock mini-swe-agent retries. Per-run totals are written to the trial and to Harbor's `AgentContext`.
 - `BudgetGuard` enforces a per-run cap and a global cap (default $150) using an append-only ledger
   (`runs/ledger.jsonl`). Exceeding either raises before the next call.
 
@@ -141,8 +145,9 @@ then appends the next scripted user turn.
   logged. Expected to be rare; frequency is reported.
 
 ### 5.5 Model
-`deepseek/deepseek-v4.1-flash` via OpenRouter, provider pinned to `DeepSeek` with
-`allow_fallbacks=false`, one fixed reasoning effort for all arms. Fallback model:
+`deepseek/deepseek-v4.1-flash` via OpenRouter through stock mini-swe-agent's `LitellmModel`,
+provider pinned to `DeepSeek` with `allow_fallbacks=false`, one fixed reasoning effort for all arms
+(the summarizer uses the same model and settings). Fallback model:
 `qwen/qwen3.8-27b` on DeepInfra bf16. See ADR-0004.
 
 ## 6. Requirement extraction (P2)
@@ -301,4 +306,5 @@ to the fallback model, or narrow to active-requirement retention.
 SWE-Interact arXiv:2606.30573 (github.com/scaleapi/SWE-Interact, pinned
 `b32f98c3b8f76ca65e84341d1f30e5af7135f85d`); SpecPath arXiv:2608.09799; EvoCode-Bench
 arXiv:2605.24110; STALE arXiv:2605.06527; TEPA arXiv:2608.07429; MemStrata arXiv:2606.26511;
-Harbor (github.com/harbor-framework/harbor, v0.24.0); deepagents v0.7.23.
+Harbor (github.com/harbor-framework/harbor, v0.24.0); mini-swe-agent v2.4.6
+(github.com/SWE-agent/mini-swe-agent).

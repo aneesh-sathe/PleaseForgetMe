@@ -8,10 +8,8 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
-    "deepagents==0.7.23",
     "harbor==0.24.0",
-    "langchain==1.4.3",
-    "langchain-openrouter==0.2.9",
+    "litellm==1.103.4",
     "mini-swe-agent==2.4.6",
     "pydantic>=2.9",
     "pyyaml>=6",

@@ -1,6 +1,6 @@
 # 0002 Agent built from LangChain + deepagents parts, not `create_deep_agent`
 
-Status: accepted (2026-10-07)
+Status: superseded by 0011 (2026-10-13)
 
 ## Context
 The study must control exactly what the model sees after compaction. Off-the-shelf CLIs (Codex CLI,

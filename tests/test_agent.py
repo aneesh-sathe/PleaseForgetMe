@@ -1,15 +1,19 @@
-"""Spike checks for stock mini-swe-agent with a scripted user (ADR-0011)."""
+"""Stock mini-swe-agent with a scripted user: environment, turn flow, compaction (ADR-0011)."""
 
 import asyncio
 import json
+import shutil
+import subprocess
 from pathlib import Path
 
+import pytest
 from minisweagent.models.test_models import make_toolcall_output
 
+from pfm.agent.agent import ScriptedUserAgent, ScriptState
+from pfm.agent.environment import HarborMiniEnvironment
+from pfm.agent.harbor_agent import build_agent
 from pfm.config import RunConfig
 from pfm.llm import UsageLedger
-from pfm.mini.agent import ScriptedUserAgent, ScriptState
-from pfm.mini.harbor_agent import build_agent
 from pfm.schemas import TurnScript
 
 TOY = Path(__file__).parent / "fixtures" / "tasks" / "toy_textkit"
@@ -105,9 +109,9 @@ def test_summary_arm_compacts_before_new_task(local_env, tmp_path: Path) -> None
 
 
 def test_container_os_is_reported_not_host(local_env, tmp_path: Path) -> None:
-    agent, _ = run(local_env, tmp_path, "full", submit_each_turn("true"))
     import platform
 
+    agent, _ = run(local_env, tmp_path, "full", submit_each_turn("true"))
     assert agent.env.get_template_vars()["system"] == platform.uname().system  # fake env = host
 
 
@@ -122,22 +126,14 @@ FINAL_CORE = "\n".join(
 
 
 def docker_available() -> bool:
-    import shutil
-    import subprocess
-
     if shutil.which("docker") is None:
         return False
     return subprocess.run(["docker", "info"], capture_output=True).returncode == 0
 
 
-import pytest  # noqa: E402
-
-
 @pytest.mark.docker
 @pytest.mark.skipif(not docker_available(), reason="Docker daemon not running")
-def test_mini_summary_arm_end_to_end_in_harbor(tmp_path: Path) -> None:
-    import subprocess
-
+def test_summary_arm_end_to_end_in_harbor(tmp_path: Path) -> None:
     from pfm.cli import harbor_command
     from pfm.convert import convert_task
     from pfm.scoring import score_trial
@@ -153,7 +149,6 @@ def test_mini_summary_arm_end_to_end_in_harbor(tmp_path: Path) -> None:
         jobs_dir=tmp_path / "jobs",
         fake_model_script=fake_path,
         ledger_path=tmp_path / "ledger.jsonl",
-        agent_import_path="pfm.mini.harbor_agent:MiniPfmAgent",
     )
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
     assert proc.returncode == 0, proc.stdout[-3000:] + proc.stderr[-3000:]
@@ -165,3 +160,39 @@ def test_mini_summary_arm_end_to_end_in_harbor(tmp_path: Path) -> None:
     assert (trial / "verifier" / "reward.txt").read_text().strip() == "1"
     outcomes = {e.requirement: e.outcome for e in score_trial(trial, TOY)}
     assert outcomes == {"X1": "followed_new", "R1": "kept", "Z1": "dropped"}
+
+
+def run_in_thread(local_env, fn):
+    """Call a sync env method from a worker thread while the loop serves Harbor calls."""
+
+    async def go():
+        env = HarborMiniEnvironment(local_env, asyncio.get_running_loop(), cwd=str(local_env.root))
+        return await asyncio.to_thread(fn, env)
+
+    return asyncio.run(go())
+
+
+def test_env_merges_stderr_like_stock(local_env) -> None:
+    out = run_in_thread(
+        local_env, lambda env: env.execute({"command": "echo a; echo b >&2; exit 3"})
+    )
+    assert out["returncode"] == 3
+    assert out["output"] == "a\nb\n"
+    assert local_env.commands[-1].startswith("bash -lc ")
+
+
+def test_env_reports_errors_in_stock_format(local_env) -> None:
+    def slow(env: HarborMiniEnvironment) -> dict:
+        env.config.timeout = 1
+        return env.execute({"command": "sleep 5"})
+
+    out = run_in_thread(local_env, slow)
+    assert out["returncode"] == -1
+    assert "timed out" in out["exception_info"]
+
+
+def test_env_raises_stock_submitted(local_env) -> None:
+    from minisweagent.exceptions import Submitted
+
+    with pytest.raises(Submitted):
+        run_in_thread(local_env, lambda env: env.execute({"command": SUBMIT}))

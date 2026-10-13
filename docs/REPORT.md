@@ -39,6 +39,8 @@ tests check which version of each requirement the final code follows.
   requirements never change (to measure forgetting), and some are withdrawn (to measure staleness).
 - **Controlled compaction.** Context is compacted at two scripted points: between X' and X, and after
   X. New code is requested after compaction, so it shows which rules the agent still applies.
+- **Agent.** Stock mini-swe-agent, a widely used reference agent for SWE-bench. A script takes the
+  place of the human in its built-in interactive mode; we change nothing else about the agent.
 - **Five arms**, identical except for what the agent sees after compaction:
   Full context · Summary only · Pin-all (every extracted requirement, ordered) · LivingSpec (only
   requirements the harness marks active) · Oracle (hand-labeled active state; upper bound).
@@ -56,7 +58,7 @@ tests check which version of each requirement the final code follows.
 | Proposal | What we do | Why |
 |---|---|---|
 | Fork SWE-Interact's setup, including its simulated user | Replace the simulated user with fixed scripts our own agent plays | The original user speaks only when the agent asks, so compaction could not be placed reliably; its plan file would also act as hidden memory in every arm |
-| Off-the-shelf agent CLIs | Our own small agent built from LangChain and deepagents components | CLIs compact context internally, which would confound the arms |
+| Off-the-shelf agent CLIs | Stock mini-swe-agent (the SWE-bench reference agent), unmodified except that a script plays the user and compaction is applied between turns | CLIs compact context internally, which would confound the arms; a standard agent lets reviewers verify that only the context changes |
 | GPT-5.6 Sol | DeepSeek-V4.1-Flash (open weights, served unquantized) | Budget of about $150 total; it is also the strongest affordable open model on the closest benchmark |
 | Benchmark tests score the final behavior | Targeted probe tests per requirement, validated against a reference and an alternative implementation | Separates "followed the old requirement" from ordinary bugs |
 | Compaction "between introduction and replacement" | Compaction both before and after the replacement, with new code requested afterwards | Code written before compaction persists in the repository, so errors only become observable in code written after it |
@@ -126,3 +128,16 @@ tests check which version of each requirement the final code follows.
   that end early are scored as "missing" rather than crashing the analysis. The run itself stopped
   at OpenRouter's free-tier daily limit (50 requests/day without credits), so free models are only
   suitable for small flow checks; full-size runs need credits or the paid model.
+
+### 2026-10-13: Switched to a standard agent (mini-swe-agent)
+- Replaced our custom agent with stock mini-swe-agent, the reference agent behind the SWE-bench
+  bash-only leaderboard, so reviewers can compare against a standard agent. Its built-in
+  interactive mode already lets a user add a new task after the agent finishes one; our script
+  simply plays that user. The only experimental change is what the agent's history contains after
+  a compaction point.
+- Checked it end to end before committing: in a free test run on a small task, a real model
+  completed all five scripted turns, both compactions were applied, and every model call was
+  logged with its cost.
+- Found and documented one quirk of the standard agent: on a Mac host it tells the model it is on
+  macOS even though commands run in Linux, which would suggest the wrong command syntax. We report
+  the container's operating system instead.

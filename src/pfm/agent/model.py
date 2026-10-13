@@ -1,4 +1,4 @@
-"""Metering around a stock mini-swe-agent model, plus the compaction summarizer (SPEC §5.2-§5.4).
+"""Metering around the stock mini-swe-agent model, plus the compaction summarizer (SPEC §5.2-§5.4).
 
 `MeteredMiniModel` wraps any stock model object. It does not change requests or responses:
 before each call it enforces the budget and the context ceiling (raising stock `LimitsExceeded`
@@ -12,7 +12,7 @@ import litellm
 from minisweagent.exceptions import FormatError, LimitsExceeded
 from minisweagent.models.utils.actions_toolcall import BASH_TOOL
 
-from pfm.agent.policies import SUMMARIZER_PROMPT, SUMMARY_PREFIX
+from pfm.agent.policies import SUMMARIZER_PROMPT
 from pfm.config import RunConfig, truncate_to_tokens
 from pfm.llm import BudgetExceeded, BudgetGuard, Usage, UsageLedger
 
@@ -111,11 +111,3 @@ def summarize(model: MeteredMiniModel, messages: list[dict], cap_tokens: int) ->
     model._record(data, "summarizer")
     text = (data["choices"][0]["message"].get("content") or "").strip()
     return truncate_to_tokens(text, cap_tokens, TRUNCATION_MARKER)
-
-
-def compacted_task(summary: str, slot: str | None = None) -> str:
-    """Text placed in the stock instance template's {{task}} after compaction."""
-    text = f"{SUMMARY_PREFIX}\n\n{summary}"
-    if slot is not None:
-        text += f"\n\n<requirements>\n{slot}\n</requirements>"
-    return text

@@ -1,69 +1,61 @@
-from pathlib import Path
-
 import pytest
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from pfm.agent.policies import (
     SLOT_HEADER,
     SUMMARY_PREFIX,
     CompactionContext,
     SlotEntry,
-    Summarizer,
-    compacted_message,
+    compacted_task,
     get_policy,
     render_slot,
 )
 from pfm.config import RunConfig
-from pfm.fakes import ScriptedChatModel
-from pfm.llm import BudgetGuard, MeteredModel, UsageLedger
 from pfm.schemas import CompactionPoint
 
-HISTORY = [HumanMessage("Rule: lowercase output. Add slugify."), AIMessage("Done.")]
+SYSTEM = {"role": "system", "content": "stock system"}
+HISTORY = [
+    SYSTEM,
+    {"role": "user", "content": "Please solve this issue: rule: lowercase. Add slugify."},
+    {"role": "assistant", "content": "done"},
+]
 
 
-def make_ctx(tmp_path: Path, reply: str, **cfg_kwargs) -> tuple[CompactionContext, UsageLedger]:
-    cfg = RunConfig(ledger_path=tmp_path / "ledger.jsonl", **cfg_kwargs)
-    ledger = UsageLedger(cfg.ledger_path, "run", cfg)
-    model = ScriptedChatModel(responses=[AIMessage(reply)])
-    summarizer = Summarizer(MeteredModel(model, ledger, BudgetGuard(ledger, 1, 100)))
-    ctx = CompactionContext(CompactionPoint("mid", 2, "T2"), "SYS", summarizer, cfg)
-    return ctx, ledger
+def ctx(summaries: list[str], calls: list[int], **cfg_kwargs) -> CompactionContext:
+    def summarize(messages: list[dict], cap: int) -> str:
+        calls.append(cap)
+        assert messages == HISTORY
+        return summaries.pop(0)
+
+    def render_instance(task: str) -> dict:
+        return {"role": "user", "content": f"Please solve this issue: {task}"}
+
+    point = CompactionPoint("mid", 2, "T2")
+    return CompactionContext(point, summarize, render_instance, RunConfig(**cfg_kwargs))
 
 
-async def test_full_context_keeps_history(tmp_path: Path) -> None:
-    ctx, ledger = make_ctx(tmp_path, "unused")
+def test_full_context_keeps_history() -> None:
+    calls: list[int] = []
     policy = get_policy("full")
     assert not policy.compacts
-    assert await policy.compact(HISTORY, ctx) == HISTORY
-    assert ledger.run_usage.calls == 0
+    assert policy.compact(HISTORY, ctx(["unused"], calls)) == HISTORY
+    assert calls == []
 
 
-async def test_summary_replaces_history_with_one_message(tmp_path: Path) -> None:
-    ctx, ledger = make_ctx(tmp_path, "  Progress: slugify done. Constraint: lowercase.  ")
-    out = await get_policy("summary").compact(HISTORY, ctx)
-    assert len(out) == 1
-    assert isinstance(out[0], HumanMessage)
-    assert out[0].content == f"{SUMMARY_PREFIX}\n\nProgress: slugify done. Constraint: lowercase."
-    assert ledger.by_purpose["summarizer"].calls == 1
+def test_summary_keeps_stock_system_and_instance_with_summary() -> None:
+    calls: list[int] = []
+    out = get_policy("summary").compact(HISTORY, ctx(["S1"], calls, b_sum=100, b_slot=50))
+    assert out[0] == SYSTEM
+    assert out[1] == {
+        "role": "user",
+        "content": f"Please solve this issue: {SUMMARY_PREFIX}\n\nS1",
+    }
+    assert len(out) == 2
+    assert calls == [150]  # summary-only gets B_sum + B_slot
 
 
-async def test_summarizer_sees_system_history_and_cap(tmp_path: Path) -> None:
-    ctx, _ = make_ctx(tmp_path, "s", b_sum=100, b_slot=50)
-    await get_policy("summary").compact(HISTORY, ctx)
-    model = ctx.summarizer.metered.model
-    assert isinstance(model, ScriptedChatModel)
-    prompt = model.prompts[0]
-    assert isinstance(prompt[0], SystemMessage)
-    assert prompt[1:3] == HISTORY
-    assert "under 150 tokens" in str(prompt[-1].content)
-
-
-async def test_summary_is_hard_truncated_to_cap(tmp_path: Path) -> None:
-    ctx, _ = make_ctx(tmp_path, "x" * 10_000, b_sum=10, b_slot=5)
-    out = await get_policy("summary").compact(HISTORY, ctx)
-    summary = str(out[0].content).removeprefix(f"{SUMMARY_PREFIX}\n\n")
-    assert summary.startswith("x" * 60)
-    assert "[truncated: 9940 characters omitted]" in summary
+def test_compacted_task_wraps_slot() -> None:
+    text = compacted_task("sum", slot="slot body")
+    assert text.endswith("sum\n\n<requirements>\nslot body\n</requirements>")
 
 
 def test_render_slot_marks_status_and_links() -> None:
@@ -80,11 +72,6 @@ def test_render_slot_marks_status_and_links() -> None:
         "- [X1] (stated in T4) Preserve case. [replaces X1p]",
         "- [Z1] (stated in T1) Warn on empty input. [RETRACTED]",
     ]
-
-
-def test_compacted_message_wraps_slot() -> None:
-    msg = compacted_message("sum", slot="slot body")
-    assert str(msg.content).endswith("sum\n\n<requirements>\nslot body\n</requirements>")
 
 
 def test_unknown_arm_is_rejected() -> None:
