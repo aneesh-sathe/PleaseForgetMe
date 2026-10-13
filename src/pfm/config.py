@@ -32,20 +32,17 @@ class RunConfig(BaseModel):
     reasoning_effort: Literal["xhigh", "high", "medium", "low", "minimal", "none"] = "medium"
     temperature: float | None = None
     request_timeout_sec: int = 600
-    max_retries: int = 3
-    # pfm-level retries for transient provider errors (on top of the SDK's own retries)
-    transient_retry_attempts: int = 6
-    transient_retry_base_delay_sec: float = 2.0
-    transient_retry_max_delay_sec: float = 60.0
+    # Transient-error retries are stock mini-swe-agent's (10 attempts, exponential 4-60s).
     # Fallback prices (USD per 1M tokens) when OpenRouter does not report cost.
     price_input_per_m: float = 0.15
     price_cached_per_m: float = 0.003
     price_output_per_m: float = 0.60
 
-    # Turn protocol (SPEC §5.1, ADR-0001)
+    # Turn protocol (SPEC §5.1, ADR-0001, ADR-0011). Tool-output truncation is stock (10K chars).
     max_model_calls_per_turn: int = 60
-    tool_output_cap_tokens: int = 8_000
-    exec_timeout_sec: int = 600
+    """Sets the stock step_limit to this times the number of user turns."""
+    exec_timeout_sec: int | None = None
+    """Per-command timeout; None keeps the stock default (30s)."""
 
     # Compaction caps (ADR-0005) and context ceiling (ADR-0009)
     b_sum: int = 2_000

@@ -46,19 +46,20 @@ uv run pfm score <trial_dir> --task-id <task_id>        # label events -> runs/e
 ```
 
 ## Status (update when a phase gate passes)
-P1 infra done (#1-#9): schemas, conversion, sandbox, ledger/budget, `full` + `summary` arms, turn
-driver, probes, scoring, `validate-task`, $0 Harbor end-to-end test. Pilot task 1 (tomlkit) validates;
+P1 infra done (#1-#9), agent now stock mini-swe-agent (ADR-0011): schemas, conversion, ledger/budget,
+`full` + `summary` arms, probes, scoring, `validate-task`, $0 Harbor end-to-end test. Pilot task 1 (tomlkit) validates;
 awaiting human review (#10). Next: pilot tasks 2-3 (#11, #12), then the paid smoke run (#13).
 
 ## Stack (pinned in `pyproject.toml` / `uv.lock`)
-Python 3.13 · Harbor 0.24.0 (task runner, Docker env, verifier) · LangChain 1.4.3 `create_agent` ·
-deepagents 0.7.23 (`FilesystemMiddleware`, `BaseSandbox` only) · langchain-openrouter 0.2.9 ·
-Pydantic 2 · Typer · ruff · pyright · pytest. Model: `deepseek/deepseek-v4.1-flash` via OpenRouter,
+Python 3.13 · Harbor 0.24.0 (task runner, Docker env, verifier) · **mini-swe-agent 2.4.6 (stock
+`InteractiveAgent` + stock `mini.yaml`, ADR-0011)** · LiteLLM 1.103.4 · Pydantic 2 · Typer · ruff ·
+pyright · pytest. Model: `deepseek/deepseek-v4.1-flash` via OpenRouter,
 provider pinned to DeepSeek. Upstream: scaleapi/SWE-Interact @ `b32f98c3`.
 
 ## Layout
 ```
-src/pfm/        schemas/ convert/ agent/ (driver, policies, sandbox, harbor_agent) llm/ scoring/ validate/ cli.py
+src/pfm/        schemas convert scoring validate llm config cli
+src/pfm/agent/  agent (scripted user) environment (Harbor transport) model (metering) policies harbor_agent
 tasks/<id>/     script.yaml gold.yaml gold.patch xprime/*.patch probes/   (authored, committed)
 tests/          unit tests (fake model, fake sandbox) + docker-marked integration tests
 analysis/       power simulation, notebooks, small summary tables
@@ -78,7 +79,9 @@ docs/           SPEC.md PLAN.md decisions/
 
 ## Invariants (do not break)
 - Arms differ **only** in `pfm.agent.policies` output. Same model, prompts, tools, caps, summarizer.
-- No summarization middleware, subagents, todo lists, or file offloading in the agent (ADR-0002).
+- The agent is **stock mini-swe-agent**. Do not change its prompts, templates, tools, or control flow;
+  the only overrides are the scripted-user input hook and the compaction hook (ADR-0011). Any new
+  deviation from stock needs an ADR and a line in SPEC §5.1.
 - The model never sees future turns, gold files, probes, or `xprime` patches. Probes live in `tests/`
   of the Harbor task, which is only copied in at verification.
 - Every paid call goes through `BudgetGuard` and is recorded in `runs/ledger.jsonl`. Cap: $150 total.
@@ -86,10 +89,12 @@ docs/           SPEC.md PLAN.md decisions/
 - Never commit secrets, `.env`, `runs/`, `build/`, or `.cache/`.
 
 ## Key decisions (summary; ADRs are authoritative)
-- Tasks are single Harbor steps; our agent plays a fixed turn script; compaction only at scripted turn
-  boundaries (ADR-0001, 0009). Context ceiling 250K is a safety limit, not a trigger.
-- Compacted context = system prompt + progress summary (Codex-style prompt) + arm slot; caps
-  `B_sum` 2,000, `B_slot` 1,500, `summary` gets 3,500; tool output 8K (ADR-0005).
+- The agent is stock mini-swe-agent; the human in its interactive mode is replaced by the turn
+  script (ADR-0011). Tasks are single Harbor steps; compaction only at scripted turn boundaries
+  (ADR-0001, 0009). Context ceiling 250K is a safety limit, not a trigger.
+- Compacted context = stock system message + stock instance message whose task is the summary
+  (Codex-style prompt) + arm slot; caps `B_sum` 2,000, `B_slot` 1,500, `summary` gets 3,500
+  (ADR-0005).
 - Extraction reads user turns only and is cached and shared across arms (ADR-0006).
 - Scripts use cross-cutting rules with units requested in phases (ADR-0007).
 - Probes per requirement and unit, validated against `gold.patch` and `xprime.patch`; core-test
@@ -98,20 +103,18 @@ docs/           SPEC.md PLAN.md decisions/
 - 24 tasks x 4 revision pairs; claims limited to effects of 20 points or more (SPEC §8.3).
 - Local Docker on Apple Silicon is the only compute (ADR-0010).
 
-## Agent tooling in this repo
-- `.claude/skills/`: vendored official LangChain skills (`langchain-middleware`, `deep-agents-core`,
-  `deep-agents-memory`, `langchain-fundamentals`, `langchain-dependencies`). Use them before writing
-  LangChain/deepagents code.
-- `.mcp.json`: LangChain docs MCP server (`https://docs.langchain.com/mcp`) for current API docs.
-
 ## Pitfalls
 - SWE-Interact `task.toml` `language` metadata can be wrong (httpx-cookie-store says typescript; it is Python).
-- deepagents `FilesystemMiddleware` evicts large tool results **and large human messages** to files by
-  default; both limits must be `None` for this study.
-- deepagents `BaseSandbox` async methods route through `aexecute`/`aupload_files`/`adownload_files`;
-  implement those natively over Harbor's async environment.
-- `ChatOpenRouter(timeout=...)` is in **milliseconds** (maps to SDK `timeout_ms`); seconds silently
-  become sub-second timeouts that retry for minutes.
+- Stock mini-swe-agent `DockerEnvironment` reports the **host** OS to the model; on a Mac that makes
+  the prompt prescribe `sed -i ''` for a Linux container. `HarborMiniEnvironment` reports the
+  container's OS.
+- Stock `OpenRouterModel` hard-codes a 60s request timeout; we use stock `LitellmModel`
+  (`openrouter/<model>`) with a configurable timeout instead.
+- Stock cost tracking raises on models LiteLLM cannot price; we set `cost_tracking: ignore_errors`
+  and take cost from OpenRouter's reported usage in the pfm ledger.
+- mini-swe-agent is synchronous and Harbor is async: the agent runs in a worker thread and
+  environment calls are scheduled on Harbor's loop (`run_coroutine_threadsafe`).
+- OpenRouter free models allow 50 requests/day on accounts without credits; a full task needs more.
 - `docker run -v` needs absolute host paths; resolve paths before building docker commands.
 - X' variants must be local (change one observable behavior). A global X' (e.g. "return a copy")
   breaks most upstream tests and leaves no rule-neutral core tests (see `docs/AUTHORING.md`).

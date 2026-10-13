@@ -18,3 +18,8 @@ Caps: `B_sum` 2,000 tokens for slot arms; `summary` gets `B_sum + B_slot` = 3,50
 `summary` is a production-grade baseline, not a strawman. Each run summarizes its own history, so
 summary text differs across runs while the procedure is identical. Caps are tuned in the pilot; a
 change gets a new ADR.
+
+## Update (2026-10-13, ADR-0011)
+With stock mini-swe-agent, a compacted history is `[stock system message, stock instance message]`
+with the summary (and slot) as the instance template's `{{task}}`, so stock instructions survive.
+Tool output truncation is stock (outputs over 10,000 characters keep the first and last 5,000).

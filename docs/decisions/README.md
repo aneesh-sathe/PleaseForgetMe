@@ -6,7 +6,7 @@ One file per decision: Context, Decision, Alternatives, Consequences. Status is 
 | # | Title | Status |
 |---|---|---|
 | 0001 | Single-step tasks driven by a scripted turn driver | accepted |
-| 0002 | Agent built from LangChain + deepagents parts, not `create_deep_agent` | accepted |
+| 0002 | Agent built from LangChain + deepagents parts, not `create_deep_agent` | superseded by 0011 |
 | 0003 | Task pool: unit-test-verified Python tasks | accepted |
 | 0004 | Model: DeepSeek-V4.1-Flash on a pinned provider | accepted |
 | 0005 | Compacted context = shared summary + arm slot, equal caps | accepted |
@@ -15,3 +15,4 @@ One file per decision: Context, Decision, Alternatives, Consequences. Status is 
 | 0008 | Symmetric probes and conditional scoring | accepted |
 | 0009 | Context ceiling is a safety limit, not the compaction trigger | accepted |
 | 0010 | Local Docker on Apple Silicon as the only compute | accepted |
+| 0011 | Stock mini-swe-agent with a scripted user | accepted |
