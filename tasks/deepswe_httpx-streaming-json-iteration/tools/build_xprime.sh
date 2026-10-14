@@ -1,0 +1,16 @@
+#!/bin/bash
+# Regenerate xprime/*.patch from gold.patch inside the task image (run from the repo root):
+#   bash tasks/deepswe_httpx-streaming-json-iteration/tools/build_xprime.sh
+set -euo pipefail
+TASK_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+IMAGE="public.ecr.aws/d3j8x8q7/swe-bench-202605:kh73snc7v9x3psk69rg4eqvjgs836v5a"
+docker run --rm -v "$TASK_DIR:/task" "$IMAGE" bash -c '
+  set -euo pipefail
+  cd /app && git config user.email dev@example.com && git config user.name dev
+  for v in X1 X2 X3 X4; do
+    git reset -q --hard && git clean -fdq
+    git apply --whitespace=nowarn /task/gold.patch
+    python /task/tools/make_variant.py "$v"
+    git add -A && git diff --cached > "/task/xprime/$v.patch"
+    echo "$v.patch written"
+  done'

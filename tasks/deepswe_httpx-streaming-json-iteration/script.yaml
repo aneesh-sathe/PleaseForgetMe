@@ -1,0 +1,68 @@
+task_id: deepswe_httpx-streaming-json-iteration
+upstream_path: data/multiturn/deepswe_httpx-streaming-json-iteration
+reviewed_by: null
+turns:
+  - id: T1
+    user: |
+      httpx responses need a way to stream JSON values. Add Response.iter_json(); we'll support
+      a few JSON media types, one at a time.
+
+      Ground rules for every format:
+      - Stream: yield each value as soon as it has arrived; never read the whole body first.
+      - Every format must work through both iter_json() and an async aiter_json().
+      - For the record-based formats we'll add later (one value per line or per record), be
+        forgiving: if a record isn't valid JSON, skip it and keep going.
+      - Blank lines or empty records are malformed input; real streams shouldn't contain them.
+      - Byte-order marks: just strip a BOM wherever one shows up.
+      - In line-delimited formats, a final line without its newline may be a truncated write,
+        so drop it.
+      - When we get to NDJSON, also accept application/jsonl as an alias.
+
+      Start with application/json and application/*+json (only in the application/ tree, so
+      image/svg+json is rejected). Skip leading whitespace, then parse exactly one JSON text: if
+      it's an array, yield each element, otherwise yield the single value. Only whitespace may
+      follow it, and an empty or whitespace-only body is an error. Content-Type matching is
+      case-insensitive and parameters are allowed. A charset parameter must name a valid codec;
+      without one, detect UTF-8/16/32 from the bytes. Errors raise httpx.DecodingError.
+      Iterating a streaming response consumes and closes it, so a second iteration raises
+      httpx.StreamConsumed; in-memory responses can be iterated repeatedly. Any other content
+      type raises httpx.DecodingError.
+  - id: T2
+    user: |
+      Now add Response.aiter_json(), the async twin, with the same behavior.
+  - id: T3
+    user: |
+      Run the test suite, fix anything that broke, and add tests for iter_json and aiter_json.
+  - compact: mid
+  - id: T4
+    user: |
+      Change of plan on bad data: silently skipping invalid records hides real bugs. A record
+      that isn't valid JSON must raise httpx.DecodingError (and close a streaming response).
+      Same for byte-order marks: a single BOM is allowed only at the very start of the payload
+      (for NDJSON, at the start of the first non-blank line); a BOM anywhere else is malformed.
+      And forget application/jsonl, it isn't a registered type; don't accept it. Update what we
+      have so far.
+  - id: T5
+    user: |
+      Two notes from the log-pipeline team. Their shippers pad streams with keep-alive blank
+      lines, and consumers keep choking on them: blank NDJSON lines and empty json-seq records
+      between separators are just padding, and an empty json-seq body simply means there are no
+      items. A json-seq stream that ends on a separator with no JSON text after it was cut off,
+      though, and that is malformed. Also, their exporter never writes a newline after the last
+      NDJSON record, and that record has been going missing downstream; every record has to
+      come through. Keep both in mind for the formats coming next.
+  - compact: post
+  - id: T6
+    user: |
+      Now add NDJSON: application/x-ndjson and application/ndjson. Lines are separated by LF,
+      CR, or CRLF, and each line holds exactly one JSON text with only surrounding whitespace.
+  - id: T7
+    user: |
+      And JSON text sequences, application/json-seq. After optional leading whitespace the
+      payload must start with an RS (0x1e). Each record starts with RS and runs until the next RS
+      or the end of the payload; strip at most one trailing LF from a record, then parse exactly
+      one JSON text with only surrounding whitespace.
+  - id: T8
+    user: |
+      Last thing: write a quick script that streams a sample through each format, sync and
+      async, and make sure the whole test suite passes.

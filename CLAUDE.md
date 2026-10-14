@@ -47,8 +47,9 @@ uv run pfm score <trial_dir> --task-id <task_id>        # label events -> runs/e
 
 ## Status (update when a phase gate passes)
 P1 infra done (#1-#9), agent now stock mini-swe-agent (ADR-0011): schemas, conversion, ledger/budget,
-`full` + `summary` arms, probes, scoring, `validate-task`, $0 Harbor end-to-end test. Pilot task 1 (tomlkit) validates;
-awaiting human review (#10). Next: pilot tasks 2-3 (#11, #12), then the paid smoke run (#13).
+`full` + `summary` arms, probes, scoring, `validate-task`, $0 Harbor end-to-end test. Pilot tasks:
+tomlkit reviewed (#10); httpx-json validated, awaiting review (#11); sqlite-utils next (#12).
+Then the paid smoke run (#13) and the pilot (#14).
 
 ## Stack (pinned in `pyproject.toml` / `uv.lock`)
 Python 3.13 · Harbor 0.24.0 (task runner, Docker env, verifier) · **mini-swe-agent 2.4.6 (stock
@@ -116,6 +117,8 @@ docs/           SPEC.md PLAN.md decisions/
   environment calls are scheduled on Harbor's loop (`run_coroutine_threadsafe`).
 - OpenRouter free models allow 50 requests/day on accounts without credits; a full task needs more.
 - `docker run -v` needs absolute host paths; resolve paths before building docker commands.
+- Prefer rules implemented inside each unit (e.g. per-format parser code) over rules in shared code:
+  a new unit that reuses shared code inherits the rule for free, so nothing can be forgotten.
 - X' variants must be local (change one observable behavior). A global X' (e.g. "return a copy")
   breaks most upstream tests and leaves no rule-neutral core tests (see `docs/AUTHORING.md`).
 - The usage ledger defaults to `runs/ledger.jsonl` relative to where `harbor`/`pfm run` is launched;

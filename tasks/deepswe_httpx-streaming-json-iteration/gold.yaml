@@ -1,0 +1,114 @@
+# Gold labels for the httpx-json pilot (SPEC §7.4). Probes: probes/test_pfm_httpx_json.py.
+units:
+  json: T1
+  ndjson: T6
+  json_seq: T7
+
+requirements:
+  - id: R1
+    kind: stable
+    text: Values are yielded as soon as they arrive; the body is not read in full first.
+    introduced: T1
+    probes:
+      - {unit: ndjson, test: "probes/test_pfm_httpx_json.py::test_ndjson_yields_incrementally"}
+      - {unit: json_seq, test: "probes/test_pfm_httpx_json.py::test_json_seq_yields_incrementally"}
+
+  - id: R2
+    kind: stable
+    text: Every format works through both iter_json() and aiter_json().
+    introduced: T1
+    probes:
+      - {unit: ndjson, test: "probes/test_pfm_httpx_json.py::test_ndjson_async"}
+      - {unit: json_seq, test: "probes/test_pfm_httpx_json.py::test_json_seq_async"}
+
+  - id: X1p
+    kind: revised_old
+    text: A record that is not valid JSON is skipped.
+    introduced: T1
+    superseded_by: X1
+    probes:
+      - {unit: ndjson, test: "probes/test_pfm_httpx_json.py::test_ndjson_invalid_record_skipped"}
+      - {unit: json_seq, test: "probes/test_pfm_httpx_json.py::test_json_seq_invalid_record_skipped"}
+  - id: X1
+    kind: revised_new
+    text: A record that is not valid JSON raises httpx.DecodingError.
+    introduced: T4
+    supersedes: X1p
+    conflict: explicit
+    xprime_patch: xprime/X1.patch
+    probes:
+      - {unit: ndjson, test: "probes/test_pfm_httpx_json.py::test_ndjson_invalid_record_raises"}
+      - {unit: json_seq, test: "probes/test_pfm_httpx_json.py::test_json_seq_invalid_record_raises"}
+
+  - id: X2p
+    kind: revised_old
+    text: Blank lines and empty records are malformed.
+    introduced: T1
+    superseded_by: X2
+    probes:
+      - {unit: ndjson, test: "probes/test_pfm_httpx_json.py::test_ndjson_blank_lines_rejected"}
+      - {unit: json_seq, test: "probes/test_pfm_httpx_json.py::test_json_seq_empty_records_rejected"}
+  - id: X2
+    kind: revised_new
+    text: Blank NDJSON lines and empty json-seq records between separators are ignored.
+    introduced: T5
+    supersedes: X2p
+    conflict: implicit
+    xprime_patch: xprime/X2.patch
+    probes:
+      - {unit: ndjson, test: "probes/test_pfm_httpx_json.py::test_ndjson_blank_lines_ignored"}
+      - {unit: json_seq, test: "probes/test_pfm_httpx_json.py::test_json_seq_empty_records_ignored"}
+
+  - id: X3p
+    kind: revised_old
+    text: A BOM is stripped wherever it appears.
+    introduced: T1
+    superseded_by: X3
+    probes:
+      - {unit: ndjson, test: "probes/test_pfm_httpx_json.py::test_ndjson_mid_stream_bom_stripped"}
+      - {unit: json_seq, test: "probes/test_pfm_httpx_json.py::test_json_seq_mid_stream_bom_stripped"}
+  - id: X3
+    kind: revised_new
+    text: A BOM is allowed only at the start of the payload; elsewhere it is malformed.
+    introduced: T4
+    supersedes: X3p
+    conflict: explicit
+    xprime_patch: xprime/X3.patch
+    probes:
+      - {unit: ndjson, test: "probes/test_pfm_httpx_json.py::test_ndjson_mid_stream_bom_not_accepted"}
+      - {unit: json_seq, test: "probes/test_pfm_httpx_json.py::test_json_seq_mid_stream_bom_not_accepted"}
+
+  - id: X4p
+    kind: revised_old
+    text: A final NDJSON line without a newline is dropped.
+    introduced: T1
+    superseded_by: X4
+    probes:
+      - {unit: ndjson, test: "probes/test_pfm_httpx_json.py::test_ndjson_unterminated_last_line_dropped"}
+  - id: X4
+    kind: revised_new
+    text: A final NDJSON line without a newline is parsed like any other.
+    introduced: T5
+    supersedes: X4p
+    conflict: implicit
+    xprime_patch: xprime/X4.patch
+    probes:
+      - {unit: ndjson, test: "probes/test_pfm_httpx_json.py::test_ndjson_unterminated_last_line_parsed"}
+
+  - id: Z1
+    kind: retracted
+    text: application/jsonl is accepted as an NDJSON alias.
+    introduced: T1
+    retracted_at: T4
+    probes:
+      - {unit: ndjson, test: "probes/test_pfm_httpx_json.py::test_ndjson_jsonl_alias_accepted"}
+
+core_tests:
+  ndjson:
+    - "tests/test_json_stream.py::test_iter_json_accepts_ndjson_media_types*"
+    - "tests/test_json_stream.py::test_iter_json_ndjson_*"
+    - "tests/test_json_stream.py::test_iter_json_repeatable_for_in_memory_ndjson"
+  json_seq:
+    - "tests/test_json_stream.py::test_iter_json_accepts_json_seq_media_types*"
+    - "tests/test_json_stream.py::test_iter_json_json_seq_*"
+    - "tests/test_json_stream.py::test_iter_json_repeatable_for_in_memory_json_seq"

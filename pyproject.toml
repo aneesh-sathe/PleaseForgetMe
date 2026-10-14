@@ -42,6 +42,10 @@ extend-exclude = [".claude", ".cache", "build", "runs"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "ASYNC", "PT"]
 
+[tool.ruff.lint.per-file-ignores]
+# Patch generators match exact source snippets; wrapping them would obscure the edit.
+"tasks/*/tools/*.py" = ["E501"]
+
 [tool.pyright]
 include = ["src", "tests", "analysis"]
 exclude = ["tests/fixtures"]
