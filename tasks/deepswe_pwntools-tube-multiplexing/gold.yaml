@@ -12,6 +12,7 @@ units:
 requirements:
   - id: R1
     kind: stable
+    alt_patch: alt/R1.patch
     text: A send blocked by flow control raises TimeoutError once the channel's timeout expires.
     introduced: T1
     probes:
@@ -19,6 +20,7 @@ requirements:
 
   - id: R2
     kind: stable
+    alt_patch: alt/R2.patch
     text: frames_sent goes up once per send() call, however big the payload.
     introduced: T1
     probes:
@@ -26,6 +28,7 @@ requirements:
 
   - id: R3
     kind: stable
+    alt_patch: alt/R3.patch
     text: A buffer counts as drained (under_low_water) at or below the low mark.
     introduced: T1
     probes:
@@ -103,6 +106,7 @@ requirements:
 
   - id: Z1
     kind: retracted
+    alt_patch: alt/Z1.patch
     text: Channel stats include an opened_at timestamp.
     introduced: T1
     retracted_at: T4
