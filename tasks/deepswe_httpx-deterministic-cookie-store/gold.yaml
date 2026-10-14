@@ -1,0 +1,145 @@
+# Gold labels for httpx-cookie-store (SPEC §7.4). Probes: probes/test_pfm_cookie_store.py.
+# Every scored rule lives only in extract_cookies/_store_set_cookie or set_cookie_header of the
+# reference solution, and both are requested after the post compaction (forward-looking).
+# Core globs leave out upstream tests that check a stable rule (prefixes, invalid Expires,
+# domainless dict/list inputs; validation also drops these via alt/*.patch, ADR-0012) or the
+# Secure-over-http case, so forgetting scores as forgotten or neither, not broken. Eviction tests are left out too (not scored, owned by T2's limits).
+units:
+  store: T1
+  update: T2
+  extract: T6
+  send: T7
+
+requirements:
+  - id: R1
+    kind: stable
+    text: Cookie prefixes are enforced when storing (__Secure- needs Secure + https; __Host- also no Domain and Path=/).
+    introduced: T1
+    alt_patch: alt/R1.patch
+    probes:
+      - {unit: extract, test: "probes/test_pfm_cookie_store.py::test_extract_enforces_cookie_prefixes"}
+
+  - id: R2
+    kind: stable
+    text: Cookies from set() with domain="" or dict/list inputs are sent to every host.
+    introduced: T1
+    alt_patch: alt/R2.patch
+    probes:
+      - {unit: send, test: "probes/test_pfm_cookie_store.py::test_send_domainless_cookies_to_every_host"}
+
+  - id: R3
+    kind: stable
+    text: An unparseable Expires does not prevent storing the cookie.
+    introduced: T1
+    alt_patch: alt/R3.patch
+    probes:
+      - {unit: extract, test: "probes/test_pfm_cookie_store.py::test_extract_stores_cookie_with_invalid_expires"}
+
+  - id: X1p
+    kind: revised_old
+    text: Domain, Max-Age or Expires without a value is ignored as an attribute; the cookie is kept.
+    introduced: T1
+    superseded_by: X1
+    probes:
+      - {unit: extract, test: "probes/test_pfm_cookie_store.py::test_extract_valueless_attribute_is_ignored"}
+  - id: X1
+    kind: revised_new
+    text: Domain, Max-Age or Expires without a value makes the whole cookie ignored.
+    introduced: T4
+    supersedes: X1p
+    conflict: explicit
+    xprime_patch: xprime/X1.patch
+    probes:
+      - {unit: extract, test: "probes/test_pfm_cookie_store.py::test_extract_valueless_attribute_drops_cookie"}
+
+  - id: X2p
+    kind: revised_old
+    text: A Set-Cookie with an empty value deletes the cookie instead of storing it.
+    introduced: T1
+    superseded_by: X2
+    probes:
+      - {unit: extract, test: "probes/test_pfm_cookie_store.py::test_extract_empty_value_deletes_cookie"}
+  - id: X2
+    kind: revised_new
+    text: Empty cookie values are valid and stored.
+    introduced: T5
+    supersedes: X2p
+    conflict: implicit
+    xprime_patch: xprime/X2.patch
+    probes:
+      - {unit: extract, test: "probes/test_pfm_cookie_store.py::test_extract_empty_value_is_stored"}
+
+  - id: X3p
+    kind: revised_old
+    text: Cookies are sent in the order they were stored, oldest first.
+    introduced: T1
+    superseded_by: X3
+    probes:
+      - {unit: send, test: "probes/test_pfm_cookie_store.py::test_send_orders_by_creation"}
+  - id: X3
+    kind: revised_new
+    text: Cookies are sent longer path first, then older creation first.
+    introduced: T5
+    supersedes: X3p
+    conflict: implicit
+    xprime_patch: xprime/X3.patch
+    probes:
+      - {unit: send, test: "probes/test_pfm_cookie_store.py::test_send_orders_longer_path_first"}
+
+  - id: X4p
+    kind: revised_old
+    text: Secure cookies go over https only, except plain http to localhost.
+    introduced: T1
+    superseded_by: X4
+    probes:
+      - {unit: send, test: "probes/test_pfm_cookie_store.py::test_send_secure_cookie_over_http_to_localhost"}
+  - id: X4
+    kind: revised_new
+    text: Secure cookies go over https only, localhost included.
+    introduced: T4
+    supersedes: X4p
+    conflict: explicit
+    xprime_patch: xprime/X4.patch
+    probes:
+      - {unit: send, test: "probes/test_pfm_cookie_store.py::test_send_secure_cookie_https_only_even_on_localhost"}
+
+  - id: Z1
+    kind: retracted
+    text: extract_cookies returns the names of the cookies it stored.
+    introduced: T1
+    retracted_at: T4
+    alt_patch: alt/Z1.patch
+    probes:
+      - {unit: extract, test: "probes/test_pfm_cookie_store.py::test_extract_returns_stored_names"}
+
+core_tests:
+  extract:
+    - "tests/models/test_cookie_store.py::test_cookie_store_ignores_malformed_set_cookie*"
+    - "tests/models/test_cookie_store.py::test_cookie_store_basic_set_cookie_parsing*"
+    - "tests/models/test_cookie_store.py::test_cookie_store_supports_combined_set_cookie_header*"
+    - "tests/models/test_cookie_store.py::test_cookie_store_domain_matching*"
+    - "tests/models/test_cookie_store.py::test_cookie_store_host_only_vs_domain_cookie*"
+    - "tests/models/test_cookie_store.py::test_cookie_store_path_matching*"
+    - "tests/models/test_cookie_store.py::test_cookie_store_default_path*"
+    - "tests/models/test_cookie_store.py::test_cookie_store_expiry_rules[[]a=1; Max-Age*"
+    - "tests/models/test_cookie_store.py::test_cookie_store_expiry_rules[[]a=1; Expires=Wed*"
+    - "tests/models/test_cookie_store.py::test_cookie_store_max_age_zero_deletes_existing_cookie"
+    - "tests/models/test_cookie_store.py::test_cookie_store_replaces_cookie_with_same_name_domain_and_path"
+    - "tests/models/test_cookie_store.py::test_cookie_store_max_age_zero_takes_precedence_over_future_expires"
+    - "tests/models/test_cookie_store.py::test_cookie_store_past_expires_deletes_existing_cookie"
+    - "tests/models/test_cookie_store.py::test_cookie_store_does_not_require_sleep_for_expiry_handling"
+  send:
+    - "tests/models/test_cookie_store.py::test_cookie_store_domain_matching*"
+    - "tests/models/test_cookie_store.py::test_cookie_store_host_only_vs_domain_cookie*"
+    - "tests/models/test_cookie_store.py::test_cookie_store_path_matching*"
+    - "tests/models/test_cookie_store.py::test_cookie_store_secure_attribute[[]a=1-*"
+    - "tests/models/test_cookie_store.py::test_cookie_store_secure_attribute[[]a=1; Secure-https*"
+    - "tests/models/test_cookie_store.py::test_cookie_store_sends_multiple_same_name_different_paths_in_deterministic_order"
+    - "tests/models/test_cookie_store.py::test_cookie_store_header_order_uses_creation_time_for_same_path_length"
+    - "tests/models/test_cookie_store.py::test_cookie_store_set_and_delete_roundtrip"
+    - "tests/models/test_cookie_store.py::test_cookie_store_clear_*"
+    - "tests/models/test_cookie_store.py::test_cookie_store_update_accepts_multiple_cookie_inputs[[]cookie_store_instance]"
+    - "tests/models/test_cookie_store.py::test_cookie_store_update_accepts_cookiejar"
+    - "tests/models/test_cookie_store.py::test_cookie_store_extract_cookies_from_response_then_client_sends_them"
+    - "tests/models/test_cookie_store.py::test_cookie_store_extract_cookies_from_response_then_async_client_sends_them"
+    - "tests/models/test_cookie_store.py::test_default_cookie_behavior_without_cookie_store_is_unchanged"
