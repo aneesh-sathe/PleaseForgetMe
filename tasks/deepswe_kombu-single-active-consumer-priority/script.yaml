@@ -1,0 +1,116 @@
+task_id: deepswe_kombu-single-active-consumer-priority
+upstream_path: data/multiturn/deepswe_kombu-single-active-consumer-priority
+reviewed_by: null
+turns:
+  - id: T1
+    user: |
+      kombu's virtual transports (memory, filesystem, pyro) ignore consumer priority and have no
+      single-active-consumer (SAC) support. I want both, plus cancel notifications and some
+      introspection, built in stages, mostly in kombu/transport/virtual/base.py.
+
+      Ground rules for everything in this feature:
+      - Whenever we describe a consumer, it's a plain dict with keys queue, consumer_tag,
+        priority, is_active. In the per-queue registry snapshot we'll add later, the queue is
+        the outer dict key, so its entries leave queue out.
+      - Lifecycle events, once we log them, are dicts with keys type, queue, consumer_tag,
+        priority, timestamp. Types: registered, activated, demoted, cancelled. A consumer that
+        becomes the active one on a SAC queue is "activated"; that includes a standby taking
+        over after the active consumer was cancelled or its channel closed.
+      - Consumer descriptions and lifecycle events also carry the owning channel's channel_id,
+        so we can tell which channel a consumer lives on.
+      - Cancel notifications, when we add them: every cancel callback is called with exactly
+        one argument, the consumer tag. If a callback raises, let the exception propagate to
+        the caller; we don't swallow errors from user code.
+      - SAC-only calls (SAC status, the standby list, manual promotion) on a queue that isn't
+        SAC are caller bugs: raise ValueError.
+      - Any helper that registers a callback returns that callback, so it works as a decorator.
+
+      Start with consumer priority only. Channel.basic_consume reads x-priority from the
+      consumer arguments (default 0). Consumers are registered ordered by priority, highest
+      first; equal priority keeps registration order. Consumer state lives in BrokerState,
+      shared by all channels, not per channel. connection._callbacks[queue] must pick the
+      consumer at delivery time instead of holding the last registered callback: with several
+      consumers on a queue, deliver to the highest-priority one whose channel can still consume
+      (QoS.can_consume()); if its prefetch is full, try the next priority level. Transports with
+      a class-level global_state (memory, filesystem, pyro) must clear consumer state when a new
+      Transport is created; registrations must not leak across connections.
+  - id: T2
+    user: |
+      Now single active consumer. A queue declared with x-single-active-consumer: True in its
+      queue arguments delivers to at most one consumer at a time; the rest are standby. The
+      first registered consumer (in priority order) is the active one. When the active consumer
+      is cancelled or its channel closes, promote the highest-priority standby. If a
+      higher-priority consumer registers while a lower-priority one is active, the newcomer
+      takes over and the old one is demoted; an equal-priority newcomer does not demote the
+      active one. Redeclaring the queue without the argument does not remove SAC status.
+      Channel.close() cancels all of its consumers, with SAC promotion.
+
+      Add Channel.is_single_active_consumer(queue) and Channel.get_active_consumer(queue), which
+      returns the active consumer tag; on a non-SAC queue the highest-priority consumer counts
+      as active.
+  - id: T3
+    user: |
+      Add the kombu.Queue side: an is_single_active_consumer property, a consumer_priority
+      property (x-priority from consumer_arguments, default 0), and classmethods
+      with_consumer_priority(name, exchange, routing_key='', priority=0, **kwargs),
+      with_single_active_consumer(name, exchange, routing_key='', durable=True, **kwargs) and
+      with_priority_and_sac(name, exchange, routing_key='', priority=0, durable=True, **kwargs).
+      Then run the test suite, fix anything that broke, and add tests for priority and SAC.
+  - compact: mid
+  - id: T4
+    user: |
+      Change of plan on two things for the APIs still to come. SAC-only calls on a plain queue
+      must not raise; our monitoring polls every queue on a vhost. The SAC status of a plain
+      queue is None, its standby list is empty, and a manual promotion on it is a no-op that
+      returns False. And in the event log, a standby taking over because the active consumer
+      was cancelled or its channel closed is "promoted", not "activated", so failovers stand
+      out from first activations. Also drop channel_id from consumer descriptions and events
+      entirely: channel ids get reused once a channel closes, so they mislead more than they
+      help.
+  - id: T5
+    user: |
+      Feedback from the payments team on the cancel-notification plan. Their cancel handlers
+      are plugin code that sometimes has bugs. If one blowing up can abort a basic_cancel or a
+      close() halfway, consumers stay registered and the standby never takes over. A failing
+      handler must never break the operation that fired it, and the other handlers must still
+      run. Their worker bootstrap also builds consumers fluently, like
+      Consumer(channel, queues).on_cancel_notify(alert).on_cancel_notify(audit).consume(), and
+      that has to work. Keep both in mind for what comes next.
+  - compact: post
+  - id: T6
+    user: |
+      Now cancel notifications. Channel.basic_consume takes an optional on_cancel callback.
+      Channel.basic_cancel(consumer_tag) fires it (and still promotes the highest-priority
+      standby on a SAC queue), Channel.close() fires it for every consumer it cancels, and a
+      consumer demoted on a SAC queue by a higher-priority newcomer gets it too.
+      Channel.queue_delete fires on_cancel for every consumer on the queue before removing the
+      queue.
+
+      Also add Channel.promote_consumer(queue, consumer_tag) to manually make a specific
+      consumer the active one on a SAC queue; the previously active consumer gets its
+      on_cancel. It returns True if a promotion happened and False if that consumer was already
+      active.
+  - id: T7
+    user: |
+      Next, introspection and the event log on Channel:
+      - consumer_info(queue=None): every consumer on the broker, or on one queue, ordered by
+        priority.
+      - list_consumers(): only this channel's consumers, same shape as consumer_info.
+      - consumer_tags property: this channel's consumer tags, sorted.
+      - get_consumer_count(queue=None), get_consumer_priority(consumer_tag) (None for an
+        unknown tag), and consumer_priority_map(queue) mapping tag to priority.
+      - consumer_registry_snapshot(): a dict keyed by queue, for debugging.
+      - get_sac_status(queue): a dict with keys queue, active, standby, consumer_count; and
+        get_standby_consumers(queue): the standby tags.
+      - consumer_events(queue=None, event_type=None): the lifecycle event log in order,
+        optionally filtered by queue and type; clear_consumer_events() empties it. Record the
+        events in the registry as consumers come and go.
+  - id: T8
+    user: |
+      Last, the kombu.Consumer side. Consumer.__init__ takes on_cancel=None;
+      cancel_notify_callbacks is a list (empty by default) that on_cancel is appended to, and
+      its callbacks are invoked when one of the consumer's tags is cancelled. Add
+      on_cancel_notify(callback) to register more, consuming_from_sac(queue) (True if this
+      consumer consumes from that queue and it is SAC), is_active_on(queue) (True if this
+      consumer's tag on that queue is the active one), and an active_consumer_tags property.
+      Then make sure the whole test suite passes.
