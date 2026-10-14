@@ -1,0 +1,125 @@
+# Gold labels for pwntools-mux (SPEC §7.4). Probes: probes/test_pfm_pwntools_mux.py.
+# All scored rules are about stats and flow control, which are stated and revised before any of
+# that code exists (no X' code is ever written), so only the conversation carries them; the
+# between-turn manipulation check does not apply.
+units:
+  core: T1
+  close: T2
+  stats: T6
+  buffer: T7
+  flow: T7
+
+requirements:
+  - id: R1
+    kind: stable
+    alt_patch: alt/R1.patch
+    text: A send blocked by flow control raises TimeoutError once the channel's timeout expires.
+    introduced: T1
+    probes:
+      - {unit: flow, test: "probes/test_pfm_pwntools_mux.py::test_flow_blocked_send_times_out"}
+
+  - id: R2
+    kind: stable
+    alt_patch: alt/R2.patch
+    text: frames_sent goes up once per send() call, however big the payload.
+    introduced: T1
+    probes:
+      - {unit: stats, test: "probes/test_pfm_pwntools_mux.py::test_stats_frames_sent_once_per_send_call"}
+
+  - id: R3
+    kind: stable
+    alt_patch: alt/R3.patch
+    text: A buffer counts as drained (under_low_water) at or below the low mark.
+    introduced: T1
+    probes:
+      - {unit: buffer, test: "probes/test_pfm_pwntools_mux.py::test_buffer_under_low_water_is_inclusive"}
+
+  - id: X1p
+    kind: revised_old
+    text: Default water marks are 64 KiB high and 16 KiB low.
+    introduced: T1
+    superseded_by: X1
+    probes:
+      - {unit: flow, test: "probes/test_pfm_pwntools_mux.py::test_flow_default_marks_64kib_16kib"}
+  - id: X1
+    kind: revised_new
+    text: Default water marks are 1 MiB (1048576) high and 256 KiB (262144) low.
+    introduced: T4
+    supersedes: X1p
+    conflict: explicit
+    xprime_patch: xprime/X1.patch
+    probes:
+      - {unit: flow, test: "probes/test_pfm_pwntools_mux.py::test_flow_default_marks_1mib_256kib"}
+
+  - id: X2p
+    kind: revised_old
+    text: The low mark must be strictly below the high mark; low >= high raises ValueError.
+    introduced: T1
+    superseded_by: X2
+    probes:
+      - {unit: buffer, test: "probes/test_pfm_pwntools_mux.py::test_buffer_equal_marks_rejected"}
+      - {unit: flow, test: "probes/test_pfm_pwntools_mux.py::test_flow_equal_marks_rejected"}
+  - id: X2
+    kind: revised_new
+    text: Equal high and low marks are accepted; only low > high raises ValueError.
+    introduced: T5
+    supersedes: X2p
+    conflict: implicit
+    xprime_patch: xprime/X2.patch
+    probes:
+      - {unit: buffer, test: "probes/test_pfm_pwntools_mux.py::test_buffer_equal_marks_accepted"}
+      - {unit: flow, test: "probes/test_pfm_pwntools_mux.py::test_flow_equal_marks_accepted"}
+
+  - id: X3p
+    kind: revised_old
+    text: A buffer is over the high mark only when it holds more than high bytes.
+    introduced: T1
+    superseded_by: X3
+    probes:
+      - {unit: buffer, test: "probes/test_pfm_pwntools_mux.py::test_buffer_over_high_water_only_above_mark"}
+  - id: X3
+    kind: revised_new
+    text: A buffer is over the high mark once it holds high bytes or more.
+    introduced: T4
+    supersedes: X3p
+    conflict: explicit
+    xprime_patch: xprime/X3.patch
+    probes:
+      - {unit: buffer, test: "probes/test_pfm_pwntools_mux.py::test_buffer_over_high_water_at_mark"}
+
+  - id: X4p
+    kind: revised_old
+    text: bytes_received counts bytes the caller has read from the channel.
+    introduced: T1
+    superseded_by: X4
+    probes:
+      - {unit: stats, test: "probes/test_pfm_pwntools_mux.py::test_stats_bytes_received_counts_on_read"}
+  - id: X4
+    kind: revised_new
+    text: bytes_received counts data as it arrives from the remote, read or not.
+    introduced: T5
+    supersedes: X4p
+    conflict: implicit
+    xprime_patch: xprime/X4.patch
+    probes:
+      - {unit: stats, test: "probes/test_pfm_pwntools_mux.py::test_stats_bytes_received_counts_on_arrival"}
+
+  - id: Z1
+    kind: retracted
+    alt_patch: alt/Z1.patch
+    text: Channel stats include an opened_at timestamp.
+    introduced: T1
+    retracted_at: T4
+    probes:
+      - {unit: stats, test: "probes/test_pfm_pwntools_mux.py::test_stats_include_opened_at"}
+
+core_tests:
+  stats:
+    - "tests/test_mux.py::TestChannelStats::*"
+  buffer:
+    - "tests/test_mux.py::TestBufferWatermarks::*"
+  flow:
+    - "tests/test_mux.py::TestFlowControl::*"
+    - "tests/test_mux.py::TestMuxWatermarkProperties::*"
+    - "tests/test_mux.py::TestConstructorValidation::test_invalid_watermarks"
+    - "tests/test_mux.py::TestTubeMuxConvenience::test_mux_with_watermarks"

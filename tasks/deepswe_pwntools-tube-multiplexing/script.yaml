@@ -1,0 +1,95 @@
+task_id: deepswe_pwntools-tube-multiplexing
+upstream_path: data/multiturn/deepswe_pwntools-tube-multiplexing
+reviewed_by: null
+turns:
+  - id: T1
+    user: |
+      pwntools needs tube multiplexing: many independent, bidirectional logical channels over a
+      single tube. New module pwnlib/tubes/mux.py with TubeMultiplexer and MuxChannel. We'll
+      build it in stages; per-channel stats and flow control come later, so pin these down now:
+
+      - Stats: each channel will expose a stats dict with bytes_sent, bytes_received,
+        frames_sent and frames_received. frames_sent goes up once per send() call, however big
+        the payload; frames_received once per data delivery from the remote end. bytes_received
+        is what the caller has actually read out of the channel, not what is sitting in its
+        buffer. Also put an opened_at timestamp (time.time() at open) in there; handy for
+        spotting stuck channels.
+      - Flow control is per channel: pausing one channel must never block another. Each
+        channel's receive buffer gets a high and a low water mark. When the buffer is over the
+        high mark, meaning it holds more than high bytes, pause the remote sender for that
+        channel; once it has drained to or below the low mark, let it resume. A mark that isn't
+        set never triggers.
+      - Default marks: 64 KiB high, 16 KiB low.
+      - The low mark must be strictly below the high mark, otherwise the sender just flaps.
+        Anywhere marks are set, reject low >= high with ValueError.
+      - A send blocked by flow control raises TimeoutError once the channel's timeout expires.
+
+      Start with stage 1 only. TubeMultiplexer(underlying, max_channels=256) raises TypeError if
+      underlying isn't a tube and ValueError if max_channels is outside [1, 65535]. It exposes a
+      channels property: a dict of channel_id -> MuxChannel. MuxChannel subclasses
+      pwnlib.tubes.tube.tube, so every normal send/recv helper works on it, and has a
+      channel_id property.
+
+      open_channel(channel_id=None, timeout=None) opens a channel and waits for the remote end to
+      acknowledge it; None means auto-allocate a unique id. Ids are ints in [1, 65535]: a
+      non-int raises TypeError; out of range, a duplicate, or going over max_channels raises
+      ValueError. No acknowledgement within timeout seconds raises TimeoutError.
+      accept_channel(timeout=None) waits for the remote to open a channel and returns its
+      MuxChannel, or None if timeout seconds pass. Either side can open channels, and several
+      threads must be able to send and receive on different channels at once without corrupting
+      each other.
+  - id: T2
+    user: |
+      Stage 2, closing. TubeMultiplexer.close() signals EOF to every channel, closes the
+      underlying tube, and is idempotent. The remote end must notice promptly, even if it's
+      idle. A thread blocked in accept_channel gets woken with EOFError, and once the
+      multiplexer is closed, open_channel and accept_channel raise EOFError. If the underlying
+      tube dies, every channel gets EOF.
+
+      Closing a channel signals EOF to the peer for that channel: recv and send on the peer
+      raise EOFError, and send on the side that closed raises EOFError too. Support half-close
+      with shutdown('send'): later sends raise EOFError, receives keep working. connected() has
+      to reflect all of this, and closing one channel must not affect the others.
+
+      Also add mux(**kwargs) on tube: it returns a TubeMultiplexer wrapping that tube and
+      forwards every keyword argument to the constructor.
+  - id: T3
+    user: |
+      Run the existing tube tests and fix anything that broke. Add tests for the multiplexer:
+      open/accept from both sides, data on several channels, channel close and half-close, and
+      multiplexer close.
+  - compact: mid
+  - id: T4
+    user: |
+      Change of plan on flow control, before we build it. 64 KiB is far too small for our bulk
+      transfers: default high_water_mark to 1 MiB (1048576) and low_water_mark to 256 KiB
+      (262144). And make the high mark inclusive: a buffer that holds high bytes or more is
+      over it, so pause right there. Also drop opened_at from the stats; nobody is going to
+      read it.
+  - id: T5
+    user: |
+      Two notes from the teams waiting on this, about the stats and flow-control plan. The
+      fuzzing team wants a hard per-channel cap and will set the high and low marks to the same
+      value, say 4096 and 4096; that configuration has to work. And the monitoring team watches
+      bytes_received to catch hung consumers: when a consumer stops reading, the data piling up
+      in its channel has to show up in bytes_received right away, as it arrives from the
+      remote.
+  - compact: post
+  - id: T6
+    user: |
+      Stage 3: per-channel stats. Give MuxChannel a stats property that returns a dict of
+      counters: bytes_sent, bytes_received, frames_sent and frames_received, all starting at
+      zero.
+  - id: T7
+    user: |
+      Stage 4: flow control. Buffer (pwnlib/tubes/buffer.py) gets set_watermarks(high=None,
+      low=None) and high_water, low_water, over_high_water and under_low_water properties.
+      TubeMultiplexer takes high_water_mark and low_water_mark keyword arguments after
+      max_channels and exposes both as properties; every channel's receive buffer uses them.
+      Use over_high_water to pause the remote sender for that channel and under_low_water to
+      let it resume.
+  - id: T8
+    user: |
+      Last thing: write a quick script that opens a few channels over a local listen/remote
+      pair, pushes data both ways on each, and prints the stats. Then make sure the tube tests
+      and your multiplexer tests all pass, and that the new public API has docstrings.
