@@ -1,0 +1,123 @@
+# Gold labels for openlibrary author identifiers (SPEC §7.4). Probes: probes/test_pfm_ol_author_ids.py.
+# All scored rules are stated (and revised) before the units they apply to exist (no X' code is ever
+# written), so only the conversation carries them; the between-turn manipulation check does not apply.
+# Pre-compaction units (import_edition_builder dict authors, T1; Wikisource date exemption, T2) carry
+# no scored rule. Every scored rule lives in its post-compaction unit's own code in gold.patch:
+# R1/Z1 in Author.merge_remote_ids; R2/R3/X1/X2/X3 in find_author; X4 in import_author's field list.
+# R1 is probed on merge_remote_ids only: author_matching calls merge_remote_ids and would inherit it.
+units:
+  import_builder: T1
+  date_exemption: T2
+  merge_remote_ids: T6
+  author_matching: T7
+
+requirements:
+  - id: R1
+    kind: stable
+    text: Two different values for the same identifier type raise AuthorRemoteIdConflictError.
+    introduced: T1
+    alt_patch: alt/R1.patch
+    probes:
+      - {unit: merge_remote_ids, test: "probes/test_pfm_ol_author_ids.py::test_merge_conflicting_value_raises_conflict_error"}
+
+  - id: R2
+    kind: stable
+    text: Among authors matched on identifiers, the one sharing the most identifiers wins.
+    introduced: T1
+    alt_patch: alt/R2.patch
+    probes:
+      - {unit: author_matching, test: "probes/test_pfm_ol_author_ids.py::test_matching_prefers_most_shared_identifiers"}
+
+  - id: R3
+    kind: stable
+    text: Identifiers that match nobody fall back to the name/date matching.
+    introduced: T1
+    alt_patch: alt/R3.patch
+    probes:
+      - {unit: author_matching, test: "probes/test_pfm_ol_author_ids.py::test_matching_falls_back_to_name_when_ids_match_nobody"}
+
+  - id: X1p
+    kind: revised_old
+    text: Identifiers are matched before the OL key.
+    introduced: T1
+    superseded_by: X1
+    probes:
+      - {unit: author_matching, test: "probes/test_pfm_ol_author_ids.py::test_matching_identifiers_before_ol_key"}
+  - id: X1
+    kind: revised_new
+    text: An existing OL key is matched first, even if identifiers point at another author.
+    introduced: T4
+    supersedes: X1p
+    conflict: explicit
+    xprime_patch: xprime/X1.patch
+    probes:
+      - {unit: author_matching, test: "probes/test_pfm_ol_author_ids.py::test_matching_ol_key_before_identifiers"}
+
+  - id: X2p
+    kind: revised_old
+    text: A tie among identifier matches goes to the newest record (highest OL number).
+    introduced: T1
+    superseded_by: X2
+    probes:
+      - {unit: author_matching, test: "probes/test_pfm_ol_author_ids.py::test_matching_tie_prefers_highest_ol_number"}
+  - id: X2
+    kind: revised_new
+    text: A tie among identifier matches goes to the oldest record (lowest OL number).
+    introduced: T4
+    supersedes: X2p
+    conflict: explicit
+    xprime_patch: xprime/X2.patch
+    probes:
+      - {unit: author_matching, test: "probes/test_pfm_ol_author_ids.py::test_matching_tie_prefers_lowest_ol_number"}
+
+  - id: X3p
+    kind: revised_old
+    text: An OL key that does not exist raises a ValueError naming the key.
+    introduced: T1
+    superseded_by: X3
+    probes:
+      - {unit: author_matching, test: "probes/test_pfm_ol_author_ids.py::test_matching_unknown_ol_key_raises_value_error"}
+  - id: X3
+    kind: revised_new
+    text: An OL key that does not exist is ignored; the author is matched as if it had no key.
+    introduced: T5
+    supersedes: X3p
+    conflict: implicit
+    xprime_patch: xprime/X3.patch
+    probes:
+      - {unit: author_matching, test: "probes/test_pfm_ol_author_ids.py::test_matching_unknown_ol_key_falls_through"}
+
+  - id: X4p
+    kind: revised_old
+    text: New author candidates do not carry remote_ids.
+    introduced: T1
+    superseded_by: X4
+    probes:
+      - {unit: author_matching, test: "probes/test_pfm_ol_author_ids.py::test_matching_new_author_drops_remote_ids"}
+  - id: X4
+    kind: revised_new
+    text: New author candidates keep the incoming remote_ids.
+    introduced: T5
+    supersedes: X4p
+    conflict: implicit
+    xprime_patch: xprime/X4.patch
+    probes:
+      - {unit: author_matching, test: "probes/test_pfm_ol_author_ids.py::test_matching_new_author_keeps_remote_ids"}
+
+  - id: Z1
+    kind: retracted
+    text: Identifier values are compared ignoring case and surrounding whitespace.
+    introduced: T1
+    retracted_at: T4
+    alt_patch: alt/Z1.patch
+    probes:
+      - {unit: merge_remote_ids, test: "probes/test_pfm_ol_author_ids.py::test_merge_normalizes_case_and_whitespace"}
+
+core_tests:
+  merge_remote_ids:
+    - "openlibrary/catalog/add_book/tests/test_load_book.py::TestImportAuthor::test_second_match_remote_identifier"
+    - "openlibrary/catalog/add_book/tests/test_load_book.py::TestImportAuthor::test_conflicting_ids_cause_error"
+  author_matching:
+    - "openlibrary/catalog/add_book/tests/test_load_book.py::test_import_author_*"
+    - "openlibrary/catalog/add_book/tests/test_load_book.py::test_build_query"
+    - "openlibrary/catalog/add_book/tests/test_load_book.py::TestImportAuthor::*"
