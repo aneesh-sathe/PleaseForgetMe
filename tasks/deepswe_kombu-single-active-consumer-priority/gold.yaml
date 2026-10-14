@@ -1,0 +1,158 @@
+# Gold labels for kombu-sac (SPEC §7.4). Probes: probes/test_pfm_kombu_sac.py.
+# All scored rules are stated before the units they apply to exist (cancel notifications,
+# promotion, introspection, the event log, and the Consumer API are all requested after the post
+# compaction), so only the conversation carries them; the between-turn manipulation check does
+# not apply.
+units:
+  priority: T1
+  sac: T2
+  queue_helpers: T3
+  notify: T6
+  queue_delete: T6
+  promote: T6
+  sac_status: T7
+  listing: T7
+  events: T7
+  consumer: T8
+
+requirements:
+  - id: R1
+    kind: stable
+    text: A consumer is described as a dict with keys queue, consumer_tag, priority, is_active.
+    introduced: T1
+    probes:
+      - {unit: listing, test: "probes/test_pfm_kombu_sac.py::test_listing_describes_consumers_with_spec_keys"}
+
+  - id: R2
+    kind: stable
+    text: Lifecycle events are dicts with keys type, queue, consumer_tag, priority, timestamp.
+    introduced: T1
+    probes:
+      - {unit: events, test: "probes/test_pfm_kombu_sac.py::test_events_have_spec_keys"}
+
+  - id: R3
+    kind: stable
+    text: Every cancel callback is called with exactly one argument, the consumer tag.
+    introduced: T1
+    probes:
+      - {unit: notify, test: "probes/test_pfm_kombu_sac.py::test_notify_demotion_callback_gets_consumer_tag"}
+      - {unit: queue_delete, test: "probes/test_pfm_kombu_sac.py::test_queue_delete_callback_gets_consumer_tag"}
+      - {unit: promote, test: "probes/test_pfm_kombu_sac.py::test_promote_callback_gets_consumer_tag"}
+      - {unit: consumer, test: "probes/test_pfm_kombu_sac.py::test_consumer_callback_gets_consumer_tag"}
+
+  - id: X1p
+    kind: revised_old
+    text: An exception raised by a cancel callback propagates to the caller.
+    introduced: T1
+    superseded_by: X1
+    probes:
+      - {unit: notify, test: "probes/test_pfm_kombu_sac.py::test_notify_raising_handler_propagates"}
+      - {unit: queue_delete, test: "probes/test_pfm_kombu_sac.py::test_queue_delete_raising_handler_propagates"}
+      - {unit: promote, test: "probes/test_pfm_kombu_sac.py::test_promote_raising_handler_propagates"}
+      - {unit: consumer, test: "probes/test_pfm_kombu_sac.py::test_consumer_raising_handler_propagates"}
+  - id: X1
+    kind: revised_new
+    text: A raising cancel callback never breaks the operation that fired it or stops other callbacks.
+    introduced: T5
+    supersedes: X1p
+    conflict: implicit
+    xprime_patch: xprime/X1.patch
+    probes:
+      - {unit: notify, test: "probes/test_pfm_kombu_sac.py::test_notify_raising_handler_does_not_break_cancel"}
+      - {unit: queue_delete, test: "probes/test_pfm_kombu_sac.py::test_queue_delete_raising_handler_does_not_stop_others"}
+      - {unit: promote, test: "probes/test_pfm_kombu_sac.py::test_promote_raising_handler_does_not_break_promotion"}
+      - {unit: consumer, test: "probes/test_pfm_kombu_sac.py::test_consumer_raising_handler_does_not_stop_others"}
+
+  - id: X2p
+    kind: revised_old
+    text: SAC-only calls (status, standby list, manual promotion) on a non-SAC queue raise ValueError.
+    introduced: T1
+    superseded_by: X2
+    probes:
+      - {unit: sac_status, test: "probes/test_pfm_kombu_sac.py::test_sac_status_plain_queue_raises_value_error"}
+      - {unit: promote, test: "probes/test_pfm_kombu_sac.py::test_promote_plain_queue_raises_value_error"}
+  - id: X2
+    kind: revised_new
+    text: On a non-SAC queue, SAC status is None, the standby list is empty, and promotion returns False.
+    introduced: T4
+    supersedes: X2p
+    conflict: explicit
+    xprime_patch: xprime/X2.patch
+    probes:
+      - {unit: sac_status, test: "probes/test_pfm_kombu_sac.py::test_sac_status_plain_queue_is_neutral"}
+      - {unit: promote, test: "probes/test_pfm_kombu_sac.py::test_promote_plain_queue_returns_false"}
+
+  - id: X3p
+    kind: revised_old
+    text: A standby taking over after the active consumer is cancelled is logged as "activated".
+    introduced: T1
+    superseded_by: X3
+    probes:
+      - {unit: events, test: "probes/test_pfm_kombu_sac.py::test_events_failover_logged_as_activated"}
+  - id: X3
+    kind: revised_new
+    text: A standby taking over after the active consumer is cancelled is logged as "promoted".
+    introduced: T4
+    supersedes: X3p
+    conflict: explicit
+    xprime_patch: xprime/X3.patch
+    probes:
+      - {unit: events, test: "probes/test_pfm_kombu_sac.py::test_events_failover_logged_as_promoted"}
+
+  - id: X4p
+    kind: revised_old
+    text: Callback-registration helpers (Consumer.on_cancel_notify) return the callback.
+    introduced: T1
+    superseded_by: X4
+    probes:
+      - {unit: consumer, test: "probes/test_pfm_kombu_sac.py::test_consumer_on_cancel_notify_returns_callback"}
+  - id: X4
+    kind: revised_new
+    text: Consumer.on_cancel_notify returns the consumer, so calls chain.
+    introduced: T5
+    supersedes: X4p
+    conflict: implicit
+    xprime_patch: xprime/X4.patch
+    probes:
+      - {unit: consumer, test: "probes/test_pfm_kombu_sac.py::test_consumer_on_cancel_notify_returns_consumer"}
+
+  - id: Z1
+    kind: retracted
+    text: Consumer descriptions and lifecycle events carry the owning channel's channel_id.
+    introduced: T1
+    retracted_at: T4
+    probes:
+      - {unit: listing, test: "probes/test_pfm_kombu_sac.py::test_listing_descriptions_carry_channel_id"}
+      - {unit: events, test: "probes/test_pfm_kombu_sac.py::test_events_carry_channel_id"}
+
+core_tests:
+  notify:
+    - "t/unit/transport/virtual/test_sac_priority.py::test_cancel_notification::test_on_cancel_called_on_basic_cancel"
+    - "t/unit/transport/virtual/test_sac_priority.py::test_cancel_notification::test_no_on_cancel_does_not_crash"
+    - "t/unit/transport/virtual/test_sac_priority.py::test_cancel_notification::test_on_cancel_exception_does_not_propagate"
+    - "t/unit/transport/virtual/test_sac_priority.py::test_channel_close_consumers::test_close_fires_on_cancel"
+    - "t/unit/transport/virtual/test_sac_priority.py::test_sac_demotion_notification::*"
+    - "t/unit/transport/virtual/test_sac_priority.py::test_single_active_consumer::test_channel_close_promotes_standby"
+  queue_delete:
+    - "t/unit/transport/virtual/test_sac_priority.py::test_cancel_notification::test_*queue_delete"
+  promote:
+    - "t/unit/transport/virtual/test_sac_priority.py::test_promote_consumer::*"
+  sac_status:
+    - "t/unit/transport/virtual/test_sac_priority.py::test_sac_status::*"
+    - "t/unit/transport/virtual/test_sac_priority.py::test_standby_consumers::*"
+    - "t/unit/transport/virtual/test_sac_priority.py::test_consumer_management::test_active_consumer_on_sac"
+  listing:
+    - "t/unit/transport/virtual/test_sac_priority.py::test_consumer_info::*"
+    - "t/unit/transport/virtual/test_sac_priority.py::test_channel_introspection::test_get_consumer_*"
+    - "t/unit/transport/virtual/test_sac_priority.py::test_registry_snapshot::*"
+    - "t/unit/transport/virtual/test_sac_priority.py::test_consumer_priority_map::*"
+    - "t/unit/transport/virtual/test_sac_priority.py::test_channel_list_consumers::*"
+    - "t/unit/transport/virtual/test_sac_priority.py::test_consumer_management::test_consumer_count_*"
+    - "t/unit/transport/virtual/test_sac_priority.py::test_consumer_management::test_priority_ordering_via_consumer_info"
+    - "t/unit/transport/virtual/test_sac_priority.py::test_channel_close_consumers::test_close_removes_all_consumers"
+  events:
+    - "t/unit/transport/virtual/test_sac_priority.py::test_consumer_events::*"
+  consumer:
+    - "t/unit/transport/virtual/test_sac_priority.py::test_consumer_cancel_notify_callbacks::*"
+    - "t/unit/transport/virtual/test_sac_priority.py::test_on_cancel_notify_chaining::*"
+    - "t/unit/transport/virtual/test_sac_priority.py::test_consumer_sac_methods::*"
