@@ -47,5 +47,53 @@ elif variant == "X4":  # wrong-type targets raise TypeError
         r"reason=(\"[^\"]+\"),\n\s+\)"
     )
     edit(CONVERT, pattern, r"raise TypeError(\1)", 3, regex=True)
+elif variant == "R1":  # bad paths raise KeyError instead of ConversionError
+    pattern = (
+        r"raise ConversionError\(\n\s+key_path=\"\.\"\.join\(keys\),\n\s+source_type=[^\n]+\n\s+"
+        r"target_type=\"unknown\",\n\s+reason=f\"Intermediate key '\{part\}' [^\n]+\n\s+\)"
+    )
+    edit(CONVERT, pattern, 'raise KeyError(".".join(keys))', 2, regex=True)
+    pattern = (
+        r"raise ConversionError\(\n\s+key_path=dotted_prefix,\n\s+source_type=\"DottedKey\",\n\s+"
+        r"target_type=\"Table\",\n\s+reason=f\"No dotted keys matching prefix [^\n]+\n\s+\)"
+    )
+    edit(CONVERT, pattern, "raise KeyError(dotted_prefix)", 1, regex=True)
+    pattern = (
+        r"raise ConversionError\(\n\s+key_path=key_path,\n\s+source_type=\"missing\",\n\s+"
+        r"target_type=\"DottedKey\",\n\s+reason=f\"Key '\{key_path\}' not found\.\",\n\s+\)"
+    )
+    edit(CONVERT, pattern, "raise KeyError(key_path)", 1, regex=True)
+elif variant == "R2":  # dotted/super converters are not re-exported from the top-level package
+    init = Path("tomlkit/__init__.py")
+    edit(init, "from tomlkit.api import to_dotted_keys\n", "", 1)
+    edit(init, "from tomlkit.api import to_super_table\n", "", 1)
+    edit(init, '    "to_dotted_keys",\n', "", 1)
+    edit(init, '    "to_super_table",\n', "", 1)
+elif variant == "R3":  # dotted/super converters return None instead of the doc
+    edit(
+        CONVERT,
+        "    _replace_body_range(container, body_idx, end_idx, new_body_entries)\n\n    return doc\n",
+        "    _replace_body_range(container, body_idx, end_idx, new_body_entries)\n\n    return None\n",
+        1,
+    )
+    edit(
+        CONVERT,
+        "    _replace_body_range(container, start_idx, end_idx, [(new_key, table)])\n\n    return doc\n",
+        "    _replace_body_range(container, start_idx, end_idx, [(new_key, table)])\n\n    return None\n",
+        1,
+    )
+elif variant == "Z1":  # the withdrawn dry_run keyword is back on dotted/super converters
+    edit(
+        CONVERT,
+        "    key_path: str, doc: TOMLDocument, max_depth: int | None = None,\n) -> TOMLDocument:\n",
+        "    key_path: str, doc: TOMLDocument, max_depth: int | None = None, dry_run: bool = False,\n) -> TOMLDocument:\n",
+        1,
+    )
+    edit(
+        CONVERT,
+        "    dotted_prefix: str, doc: TOMLDocument\n) -> TOMLDocument:\n",
+        "    dotted_prefix: str, doc: TOMLDocument, dry_run: bool = False\n) -> TOMLDocument:\n",
+        1,
+    )
 else:
     raise SystemExit(f"unknown variant {variant}")

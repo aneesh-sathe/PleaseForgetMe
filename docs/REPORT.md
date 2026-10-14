@@ -156,3 +156,15 @@ tests check which version of each requirement the final code follows.
   spread: in httpx every scored rule lives in each format's own parser, so new code cannot simply
   inherit it; in sqlite-utils every scored rule is stated and revised before any code that uses
   it exists, so only the conversation carries it.
+
+### 2026-10-14: A measurement fix, and eight more tasks drafted
+- Found and fixed a flaw in how outcomes were scored. "Basic functionality" checks, used to tell
+  ordinary bugs apart from memory errors, sometimes also tested a rule the agent was supposed to
+  remember. An agent that forgot such a rule would have been labeled "broken" rather than
+  "forgot", undercounting forgetting. Every rule now comes with a deliberately broken variant, and
+  the functionality checks keep only tests that pass whether or not any scored rule is followed.
+  The same variants prove that every check can actually detect the error it is meant to catch.
+- Confirmed that all 13 Python candidates from SWE-bench Pro run reliably on the laptop.
+- Eight more tasks were drafted in parallel and checked against the same standard; they await
+  human review. Several used a cleaner design in which every scored rule is stated, and revised,
+  before any code it applies to exists, so only the conversation carries it.

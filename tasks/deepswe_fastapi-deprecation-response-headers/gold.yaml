@@ -11,6 +11,7 @@ requirements:
     kind: stable
     text: Every deprecation parameter is accepted at every routing level and inherits nearest-wins.
     introduced: T1
+    alt_patch: alt/R1.patch
     probes:
       - {unit: successor, test: "probes/test_pfm_fastapi_deprecation.py::test_successor_url_inherited_from_app_and_include_router"}
 
@@ -18,6 +19,7 @@ requirements:
     kind: stable
     text: Middleware stats are keyed by the route's path pattern.
     introduced: T1
+    alt_patch: alt/R2.patch
     probes:
       - {unit: middleware, test: "probes/test_pfm_fastapi_deprecation.py::test_middleware_keys_stats_by_path_pattern"}
 
@@ -94,6 +96,7 @@ requirements:
     text: The successor URL is also sent as an X-Successor-URL header.
     introduced: T1
     retracted_at: T4
+    alt_patch: alt/Z1.patch
     probes:
       - {unit: successor, test: "probes/test_pfm_fastapi_deprecation.py::test_successor_also_sent_as_x_successor_url_header"}
 

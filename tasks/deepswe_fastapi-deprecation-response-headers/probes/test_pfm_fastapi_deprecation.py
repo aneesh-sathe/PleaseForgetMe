@@ -107,6 +107,10 @@ def _tracked_app() -> tuple[FastAPI, TestClient]:
     async def item(item_id: int):
         return {}
 
+    @app.get("/old", deprecated=True)  # no path parameters: same key under both versions of R2
+    async def old():
+        return {}
+
     @app.get("/dated", deprecation_date=datetime(2026, 1, 1, tzinfo=UTC))
     async def dated():
         return {}
@@ -127,10 +131,10 @@ def test_middleware_keys_stats_by_path_pattern():
 # X2 / X2p: get_stats() returns a copy / the live stats
 def _stats_after_mutating_result() -> int:
     app, client = _tracked_app()
-    client.get("/items/1")
+    client.get("/old")
     middleware = find_middleware(app)
-    middleware.get_stats()["/items/{item_id}"]["deprecated_hits"] = 99
-    return middleware.get_stats()["/items/{item_id}"]["deprecated_hits"]
+    middleware.get_stats()["/old"]["deprecated_hits"] = 99
+    return middleware.get_stats()["/old"]["deprecated_hits"]
 
 
 def test_middleware_get_stats_is_a_copy():

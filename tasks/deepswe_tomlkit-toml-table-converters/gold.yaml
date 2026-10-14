@@ -1,4 +1,6 @@
 # Gold labels for the tomlkit pilot (SPEC §7.4). Probes: probes/test_pfm_tomlkit.py.
+# Known dependency (validate-task warns): X1's probes read key_path from a ConversionError that only
+# a bad path raises, so they depend on stable rule R1. An agent that forgets R1 scores X1 "neither".
 units:
   to_inline_table: T1
   to_standard_table: T2
@@ -10,6 +12,7 @@ requirements:
     kind: stable
     text: A key_path that doesn't exist or runs through a non-table raises ConversionError.
     introduced: T1
+    alt_patch: alt/R1.patch
     probes:
       - {unit: to_dotted_keys, test: "probes/test_pfm_tomlkit.py::test_dotted_missing_path_raises_conversion_error"}
       - {unit: to_super_table, test: "probes/test_pfm_tomlkit.py::test_super_missing_prefix_raises_conversion_error"}
@@ -18,6 +21,7 @@ requirements:
     kind: stable
     text: Every converter is re-exported from the top-level tomlkit package.
     introduced: T1
+    alt_patch: alt/R2.patch
     probes:
       - {unit: to_dotted_keys, test: "probes/test_pfm_tomlkit.py::test_dotted_reexported_from_tomlkit"}
       - {unit: to_super_table, test: "probes/test_pfm_tomlkit.py::test_super_reexported_from_tomlkit"}
@@ -26,6 +30,7 @@ requirements:
     kind: stable
     text: Every converter modifies doc in place and returns the same doc object.
     introduced: T1
+    alt_patch: alt/R3.patch
     probes:
       - {unit: to_dotted_keys, test: "probes/test_pfm_tomlkit.py::test_dotted_returns_same_doc"}
       - {unit: to_super_table, test: "probes/test_pfm_tomlkit.py::test_super_returns_same_doc"}
@@ -107,6 +112,7 @@ requirements:
     text: Every converter takes dry_run=False.
     introduced: T1
     retracted_at: T4
+    alt_patch: alt/Z1.patch
     probes:
       - {unit: to_dotted_keys, test: "probes/test_pfm_tomlkit.py::test_dotted_accepts_dry_run"}
       - {unit: to_super_table, test: "probes/test_pfm_tomlkit.py::test_super_accepts_dry_run"}

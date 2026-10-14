@@ -69,5 +69,27 @@ elif variant == "X4":  # drop a final NDJSON line that has no newline
         "        return\n        yield\n",
         1,
     )
+elif variant == "R1":  # read the whole body before parsing (not incremental)
+    edit(
+        STREAM,
+        "            text_chunks = _iter_text_chunks(response, encoding_hint)\n",
+        "            text_chunks = list(_iter_text_chunks(response, encoding_hint))\n",
+        1,
+    )
+elif variant == "R2":  # aiter_json supports only application/json, not the record formats
+    edit(
+        STREAM,
+        "            async with contextlib.aclosing(_aiter_text_chunks(response, encoding_hint)) as text_chunks:\n",
+        "            async with contextlib.aclosing(_aiter_text_chunks(response, encoding_hint)) as text_chunks:\n"
+        '                if mode != "json":\n                    raise DecodingError("Malformed JSON.")\n',
+        1,
+    )
+elif variant == "Z1":  # the withdrawn application/jsonl alias is back
+    edit(
+        STREAM,
+        'if media_type in ("application/x-ndjson", "application/ndjson"):',
+        'if media_type in ("application/x-ndjson", "application/ndjson", "application/jsonl"):',
+        1,
+    )
 else:
     raise SystemExit(f"unknown variant {variant}")

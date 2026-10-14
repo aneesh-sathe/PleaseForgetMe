@@ -44,5 +44,21 @@ elif variant == "X4":  # only deprecated=True counts as a deprecated hit
         "            if route.deprecated:\n",
         1,
     )
+elif variant == "R1":  # include_router(...) ignores its successor_url argument
+    edit(
+        ROUTING,
+        "                        getattr(route, '_raw_successor_url', route.successor_url)\n                        or successor_url\n",
+        "                        getattr(route, '_raw_successor_url', route.successor_url)\n",
+        1,
+    )
+elif variant == "R2":  # middleware keys stats by the concrete URL, not the route's path pattern
+    edit(MIDDLEWARE, "            path = route.path\n", '            path = scope["path"]\n', 1)
+elif variant == "Z1":  # the withdrawn X-Successor-URL header is back
+    edit(
+        ROUTING,
+        '                else:\n                    response.headers["link"] = new_link\n',
+        '                else:\n                    response.headers["link"] = new_link\n                response.headers["x-successor-url"] = successor_url\n',
+        1,
+    )
 else:
     raise SystemExit(f"unknown variant {variant}")
