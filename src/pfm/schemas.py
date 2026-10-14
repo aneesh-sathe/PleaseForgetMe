@@ -125,18 +125,21 @@ class Requirement(_Strict):
     superseded_by: str | None = None
     conflict: Literal["explicit", "implicit"] | None = None
     xprime_patch: str | None = None
+    alt_patch: str | None = None
+    """Stable: gold with this rule violated. Retracted: gold with the withdrawn extra added back."""
     retracted_at: str | None = Field(default=None, pattern=TURN_ID_PATTERN)
 
     @model_validator(mode="after")
     def _check_kind_fields(self) -> Self:
         required: dict[RequirementKind, set[str]] = {
-            "stable": set(),
+            "stable": {"alt_patch"},
             "revised_old": {"superseded_by"},
             "revised_new": {"supersedes", "conflict", "xprime_patch"},
-            "retracted": {"retracted_at"},
+            "retracted": {"retracted_at", "alt_patch"},
         }
         need = required[self.kind]
-        for name in ("supersedes", "superseded_by", "conflict", "xprime_patch", "retracted_at"):
+        optional = ("supersedes", "superseded_by", "conflict", "xprime_patch", "retracted_at")
+        for name in (*optional, "alt_patch"):
             value = getattr(self, name)
             if name in need and value is None:
                 raise ValueError(f"requirement {self.id}: kind '{self.kind}' requires '{name}'")
@@ -238,6 +241,8 @@ def validate_static(script: TurnScript, gold: Gold, task_dir: Path) -> StaticRep
                 err(f"{req.id}: authored probe file '{probe.file}' not found")
         if req.xprime_patch and not (task_dir / req.xprime_patch).is_file():
             err(f"{req.id}: xprime patch '{req.xprime_patch}' not found")
+        if req.alt_patch and not (task_dir / req.alt_patch).is_file():
+            err(f"{req.id}: alt patch '{req.alt_patch}' not found")
     if report.errors:
         return report
 
