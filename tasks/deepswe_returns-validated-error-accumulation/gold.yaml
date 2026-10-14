@@ -17,6 +17,7 @@ requirements:
     kind: stable
     text: The validated decorator keeps the wrapped function's __name__.
     introduced: T1
+    alt_patch: alt/R1.patch
     probes:
       - {unit: decorator, test: "probes/test_pfm_returns_validated.py::test_decorator_keeps_name"}
 
@@ -24,6 +25,7 @@ requirements:
     kind: stable
     text: Every from_* constructor on Validated is also declared on ValidatedLikeN.
     introduced: T1
+    alt_patch: alt/R2.patch
     probes:
       - {unit: from_result, test: "probes/test_pfm_returns_validated.py::test_from_result_declared_on_interface"}
 
@@ -104,6 +106,7 @@ requirements:
     text: Decorated functions expose the undecorated function as .unvalidated.
     introduced: T1
     retracted_at: T4
+    alt_patch: alt/Z1.patch
     probes:
       - {unit: decorator, test: "probes/test_pfm_returns_validated.py::test_decorator_exposes_unvalidated"}
 
@@ -125,9 +128,4 @@ core_tests:
   swap:
     - "tests/test_validated/test_validated_swap.py::*"
   decorator:
-    # test_validated_decorator_preserves_name is left out: it checks R1, which is probed.
-    - "tests/test_validated/test_validated_decorator.py::test_validated_decorator_success"
-    - "tests/test_validated/test_validated_decorator.py::test_validated_decorator_failure"
-    - "tests/test_validated/test_validated_decorator.py::test_validated_decorator_with_exceptions"
-    - "tests/test_validated/test_validated_decorator.py::test_validated_decorator_uncaught_exception"
-    - "tests/test_validated/test_validated_decorator.py::test_validated_decorator_error_accumulation"
+    - "tests/test_validated/test_validated_decorator.py::*"

@@ -1,9 +1,10 @@
-"""Turn the gold solution into one X' variant. Every edit must match an exact expected count."""
+"""Turn the gold solution into one variant (X' or alt). Every edit must match an exact count."""
 
 import sys
 from pathlib import Path
 
 VALIDATED, CONVERTERS = Path("returns/validated.py"), Path("returns/converters.py")
+INTERFACE = Path("returns/interfaces/specific/validated.py")
 
 
 def edit(path: Path, old: str, new: str, count: int) -> None:
@@ -56,6 +57,31 @@ elif variant == "X4":  # bare @validated catches only ValueError and TypeError
         VALIDATED,
         "        (Exception,),  # type: ignore[arg-type]\n",
         "        (ValueError, TypeError),  # type: ignore[arg-type]\n",
+        1,
+    )
+# Alt patches (ADR-0012): R* violate one stable rule, Z* add the withdrawn extra back.
+elif variant == "R1":  # the decorator does not keep the wrapped function's __name__
+    edit(VALIDATED, "        @wraps(inner_function)\n", "", 1)
+elif variant == "R2":  # from_result is not declared on ValidatedLikeN
+    edit(
+        INTERFACE,
+        "    @classmethod\n"
+        "    @abstractmethod\n"
+        "    def from_result(\n"
+        "        cls: type[_ValidatedLikeType],\n"
+        "        inner_value: Result[_ValueType, _ErrorType],\n"
+        "    ) -> KindN[_ValidatedLikeType, _ValueType, _ErrorType, _ThirdType]:\n"
+        '        """Unit method to create new containers from ``Result``."""\n'
+        "\n",
+        "",
+        1,
+    )
+elif variant == "Z1":  # decorated functions expose the undecorated function as .unvalidated
+    edit(
+        VALIDATED,
+        "        return decorator\n",
+        "        decorator.unvalidated = inner_function  # type: ignore[attr-defined]\n"
+        "        return decorator\n",
         1,
     )
 else:
