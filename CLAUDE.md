@@ -47,9 +47,10 @@ uv run pfm score <trial_dir> --task-id <task_id>        # label events -> runs/e
 
 ## Status (update when a phase gate passes)
 P1 infra done (#1-#9), agent now stock mini-swe-agent (ADR-0011): schemas, conversion, ledger/budget,
-`full` + `summary` arms, probes, scoring, `validate-task`, $0 Harbor end-to-end test. Pilot tasks:
-tomlkit reviewed (#10); httpx-json (#11) and sqlite-utils (#12) validated, awaiting review.
-Then the paid smoke run (#13) and the pilot (#14).
+`full` + `summary` arms, probes, scoring, `validate-task` (with alt patches, ADR-0012), $0 Harbor
+end-to-end test. 12 DeepSWE tasks validate on main; tomlkit is reviewed, the other 11 await human
+review (`reviewed_by`). SWE-bench Pro tasks (#26-#29) in progress. Then the paid smoke run (#13)
+and the pilot (#14).
 
 ## Stack (pinned in `pyproject.toml` / `uv.lock`)
 Python 3.13 · Harbor 0.24.0 (task runner, Docker env, verifier) · **mini-swe-agent 2.4.6 (stock
@@ -124,3 +125,8 @@ docs/           SPEC.md PLAN.md decisions/
 - The usage ledger defaults to `runs/ledger.jsonl` relative to where `harbor`/`pfm run` is launched;
   always launch from the repo root so every run lands in the same ledger.
 - Harbor's verifier reward is a single 0/1; per-test results come from our probe runner's junit XML.
+- SWE-bench Pro upstream tasks keep the reference patch in `tests/config.json` (`patch`, same as the
+  `solve.sh` heredoc) and check out their test files at verify time (`before_repo_set_cmd`); there is
+  no `solution.patch` / `test.patch`. Ignore their `steps/` directory.
+- Parallel `validate-task` runs serialize on a machine-wide Docker lock (`$TMPDIR/pfm-docker.lock`);
+  "waiting for the Docker lock" is normal.
