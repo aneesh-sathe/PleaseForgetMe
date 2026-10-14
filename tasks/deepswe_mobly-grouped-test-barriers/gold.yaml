@@ -1,0 +1,133 @@
+# Gold labels for mobly-barriers (SPEC §7.4). Probes: probes/test_pfm_mobly_barriers.py.
+# All scored rules are about the barrier helpers and are stated and revised before either helper
+# exists (no X' code is ever written), so only the conversation carries them; the between-turn
+# manipulation check does not apply.
+units:
+  global_hooks: T1
+  groups: T2
+  step: T6
+  context: T7
+  device_context: T7
+
+requirements:
+  - id: R1
+    kind: stable
+    text: A negative barrier timeout raises ValueError.
+    introduced: T1
+    probes:
+      - {unit: step, test: "probes/test_pfm_mobly_barriers.py::test_negative_timeout_raises_value_error[step]"}
+      - {unit: context, test: "probes/test_pfm_mobly_barriers.py::test_negative_timeout_raises_value_error[context]"}
+
+  - id: R2
+    kind: stable
+    text: In test methods the helpers only sync with explicit groups; otherwise they return immediately.
+    introduced: T1
+    probes:
+      - {unit: step, test: "probes/test_pfm_mobly_barriers.py::test_implicit_mode_test_call_does_not_wait[step]"}
+      - {unit: context, test: "probes/test_pfm_mobly_barriers.py::test_implicit_mode_test_call_does_not_wait[context]"}
+
+  - id: R3
+    kind: stable
+    text: In group_setup and group_teardown the helpers never block.
+    introduced: T1
+    probes:
+      - {unit: step, test: "probes/test_pfm_mobly_barriers.py::test_group_phase_call_does_not_block[step]"}
+      - {unit: context, test: "probes/test_pfm_mobly_barriers.py::test_group_phase_call_does_not_block[context]"}
+
+  - id: X1p
+    kind: revised_old
+    text: A barrier timeout of 0 means no limit.
+    introduced: T1
+    superseded_by: X1
+    probes:
+      - {unit: step, test: "probes/test_pfm_mobly_barriers.py::test_zero_timeout_waits_without_limit[step]"}
+      - {unit: context, test: "probes/test_pfm_mobly_barriers.py::test_zero_timeout_waits_without_limit[context]"}
+  - id: X1
+    kind: revised_new
+    text: A barrier timeout of 0 raises signals.TestError immediately.
+    introduced: T5
+    supersedes: X1p
+    conflict: implicit
+    xprime_patch: xprime/X1.patch
+    probes:
+      - {unit: step, test: "probes/test_pfm_mobly_barriers.py::test_zero_timeout_raises_test_error[step]"}
+      - {unit: context, test: "probes/test_pfm_mobly_barriers.py::test_zero_timeout_raises_test_error[context]"}
+
+  - id: X2p
+    kind: revised_old
+    text: A barrier that times out or breaks raises signals.TestFailure naming the barrier.
+    introduced: T1
+    superseded_by: X2
+    probes:
+      - {unit: step, test: "probes/test_pfm_mobly_barriers.py::test_barrier_timeout_raises_test_failure[step]"}
+      - {unit: context, test: "probes/test_pfm_mobly_barriers.py::test_barrier_timeout_raises_test_failure[context]"}
+  - id: X2
+    kind: revised_new
+    text: A barrier that times out or breaks raises signals.TestError naming the barrier.
+    introduced: T4
+    supersedes: X2p
+    conflict: explicit
+    xprime_patch: xprime/X2.patch
+    probes:
+      - {unit: step, test: "probes/test_pfm_mobly_barriers.py::test_barrier_timeout_raises_test_error[step]"}
+      - {unit: context, test: "probes/test_pfm_mobly_barriers.py::test_barrier_timeout_raises_test_error[context]"}
+
+  - id: X3p
+    kind: revised_old
+    text: Outside group_setup, group_teardown, and test methods the helpers do nothing.
+    introduced: T1
+    superseded_by: X3
+    probes:
+      - {unit: step, test: "probes/test_pfm_mobly_barriers.py::test_setup_class_call_does_nothing[step]"}
+      - {unit: context, test: "probes/test_pfm_mobly_barriers.py::test_setup_class_call_does_nothing[context]"}
+  - id: X3
+    kind: revised_new
+    text: Outside group_setup, group_teardown, and test methods the helpers raise signals.TestError mentioning synchronized_step.
+    introduced: T5
+    supersedes: X3p
+    conflict: implicit
+    xprime_patch: xprime/X3.patch
+    probes:
+      - {unit: step, test: "probes/test_pfm_mobly_barriers.py::test_setup_class_call_raises_test_error[step]"}
+      - {unit: context, test: "probes/test_pfm_mobly_barriers.py::test_setup_class_call_raises_test_error[context]"}
+
+  - id: X4p
+    kind: revised_old
+    text: synchronized_context syncs on entry and again on exit.
+    introduced: T1
+    superseded_by: X4
+    probes:
+      - {unit: context, test: "probes/test_pfm_mobly_barriers.py::test_context_syncs_on_entry_and_exit"}
+  - id: X4
+    kind: revised_new
+    text: synchronized_context syncs on entry only.
+    introduced: T4
+    supersedes: X4p
+    conflict: explicit
+    xprime_patch: xprime/X4.patch
+    probes:
+      - {unit: context, test: "probes/test_pfm_mobly_barriers.py::test_context_syncs_on_entry_only"}
+
+  - id: Z1
+    kind: retracted
+    text: synchronized_step returns and synchronized_context yields the arrival index.
+    introduced: T1
+    retracted_at: T4
+    probes:
+      - {unit: step, test: "probes/test_pfm_mobly_barriers.py::test_helper_returns_arrival_index[step]"}
+      - {unit: context, test: "probes/test_pfm_mobly_barriers.py::test_helper_returns_arrival_index[context]"}
+
+# Explicit-group test-method barrier tests only: upstream tests that call the helpers in group
+# phases, in implicit or no-entry mode, or with a negative timeout encode stable rules R1-R3 and
+# would turn a forgotten rule into `broken`, so they are left out.
+core_tests:
+  step:
+    - "tests/mobly/execution_phases_test.py::ExecutionPhasesTest::test_synchronized_step_with_named_barriers"
+    - "tests/mobly/execution_phases_test.py::ExecutionPhasesTest::test_barrier_reused_twice_in_same_method_creates_distinct_rendezvous"
+    - "tests/mobly/execution_phases_test.py::ExecutionPhasesTest::test_barrier_synchronizes_within_same_group"
+    - "tests/mobly/execution_phases_test.py::ExecutionPhasesTest::test_same_barrier_name_does_not_sync_across_groups"
+    - "tests/mobly/execution_phases_test.py::ExecutionPhasesTest::test_concurrent_barrier_calls_with_same_name_synchronize"
+    - "tests/mobly/execution_phases_test.py::ExecutionPhasesTest::test_synchronized_step_positive_timeout_succeeds"
+    - "tests/mobly/execution_phases_test.py::ExecutionPhasesTest::test_barrier_timeout_does_not_crash"
+  context:
+    - "tests/mobly/execution_phases_test.py::ExecutionPhasesTest::test_synchronized_context_with_multiple_named_barriers"
