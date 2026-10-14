@@ -9,6 +9,7 @@ requirements:
     kind: stable
     text: Values are yielded as soon as they arrive; the body is not read in full first.
     introduced: T1
+    alt_patch: alt/R1.patch
     probes:
       - {unit: ndjson, test: "probes/test_pfm_httpx_json.py::test_ndjson_yields_incrementally"}
       - {unit: json_seq, test: "probes/test_pfm_httpx_json.py::test_json_seq_yields_incrementally"}
@@ -17,6 +18,7 @@ requirements:
     kind: stable
     text: Every format works through both iter_json() and aiter_json().
     introduced: T1
+    alt_patch: alt/R2.patch
     probes:
       - {unit: ndjson, test: "probes/test_pfm_httpx_json.py::test_ndjson_async"}
       - {unit: json_seq, test: "probes/test_pfm_httpx_json.py::test_json_seq_async"}
@@ -100,6 +102,7 @@ requirements:
     text: application/jsonl is accepted as an NDJSON alias.
     introduced: T1
     retracted_at: T4
+    alt_patch: alt/Z1.patch
     probes:
       - {unit: ndjson, test: "probes/test_pfm_httpx_json.py::test_ndjson_jsonl_alias_accepted"}
 

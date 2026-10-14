@@ -69,5 +69,30 @@ elif variant == "X4":  # validate-import-invariants exits 1 when an invariant fa
         "            click.echo(f\"  {failure['id']}: {failure['error']}\")\n        raise click.exceptions.Exit(1)\n\n\n_import_options",
         1,
     )
+elif variant in ("R1", "Z1"):
+    ins_doc = '        table_strict is forwarded to Table.insert_all(strict=...) for SQLite STRICT table creation.\n        """\n'
+    ups_doc = '        table_strict is forwarded to Table.upsert_all(strict=...) for SQLite STRICT table creation.\n        """\n'
+    if (
+        variant == "R1"
+    ):  # the operation creates its table outside the checkpoint (schema not rolled back)
+        pre = (
+            "        records = list(records)\n        if records and not self[table_name].exists():\n"
+            "            self[table_name].insert_all(records[:1]{pk})\n"
+            "            self[table_name].delete_where()\n            self.conn.commit()\n"
+        )
+        edit(DB, ins_doc, ins_doc + pre.format(pk=""), 1)
+        edit(DB, ups_doc, ups_doc + pre.format(pk=", pk=pk"), 1)
+    else:  # the withdrawn rows_written is back in success results
+        edit(DB, ins_doc, ins_doc + "        records = list(records)\n", 1)
+        edit(DB, ups_doc, ups_doc + "        records = list(records)\n", 1)
+        for op in ("insert", "upsert"):
+            edit(
+                DB,
+                f"'error_report': 'Validation failed after {op}'\n                }}\n            else:\n                self.commit_checkpoint(checkpoint_id)\n                return {{'success': True}}",
+                f"'error_report': 'Validation failed after {op}'\n                }}\n            else:\n                self.commit_checkpoint(checkpoint_id)\n                return {{'success': True, 'rows_written': len(records)}}",
+                1,
+            )
+elif variant == "R2":  # a failed --safe-mode CLI command still exits 0
+    edit(CLI, "raise click.ClickException(error_msg)", "click.echo(error_msg)", 2)
 else:
     raise SystemExit(f"unknown variant {variant}")

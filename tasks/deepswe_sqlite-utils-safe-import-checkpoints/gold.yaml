@@ -14,6 +14,7 @@ requirements:
     kind: stable
     text: A failed safe operation leaves the database as before, including schema changes.
     introduced: T1
+    alt_patch: alt/R1.patch
     probes:
       - {unit: insert, test: "probes/test_pfm_sqlite_safe.py::test_insert_failure_rolls_back_created_table"}
       - {unit: upsert, test: "probes/test_pfm_sqlite_safe.py::test_upsert_failure_rolls_back_created_table"}
@@ -22,6 +23,7 @@ requirements:
     kind: stable
     text: A CLI command run with --safe-mode exits 0 only if the operation committed.
     introduced: T1
+    alt_patch: alt/R2.patch
     probes:
       - {unit: cli, test: "probes/test_pfm_sqlite_safe.py::test_cli_safe_insert_violation_exits_nonzero"}
 
@@ -104,6 +106,7 @@ requirements:
     text: Success results report rows_written.
     introduced: T1
     retracted_at: T4
+    alt_patch: alt/Z1.patch
     probes:
       - {unit: insert, test: "probes/test_pfm_sqlite_safe.py::test_success_result_reports_rows_written[insert]"}
       - {unit: upsert, test: "probes/test_pfm_sqlite_safe.py::test_success_result_reports_rows_written[upsert]"}
