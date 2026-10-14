@@ -7,6 +7,7 @@ requirements:
     kind: stable
     text: Every helper raises TypeError on non-str input.
     introduced: T1
+    alt_patch: alt/R1.patch
     probes:
       - {unit: pad, test: "probes/test_toy.py::test_pad_rejects_non_str"}
   - id: X1p
@@ -30,6 +31,7 @@ requirements:
     text: Helpers log a warning on empty input.
     introduced: T1
     retracted_at: T4
+    alt_patch: alt/Z1.patch
     probes:
       - {unit: pad, test: "probes/test_toy.py::test_pad_warns_on_empty"}
 core_tests:

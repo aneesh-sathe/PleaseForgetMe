@@ -35,7 +35,7 @@ agent products; maximizing absolute resolve rate.
 | **Compaction point** | Scripted boundary between turns where history is replaced by the arm's compacted view. |
 | **Slot** | Arm-specific requirement-state block in the compacted context, capped at `B_slot`. |
 | **Probe** | A test that checks one rule on one unit (upstream test if it isolates the rule, else authored). |
-| **Core tests** | Tests of a unit that pass under `gold.patch` and under every `xprime.patch` (rule-neutral). |
+| **Core tests** | Tests of a unit that pass under `gold.patch`, every `xprime.patch`, and every `alt_patch` (neutral to every scored rule, ADR-0012). |
 | **Event** | One (requirement, post-compaction unit) observation that gets an outcome label. |
 
 ## 3. Experimental arms
@@ -213,6 +213,7 @@ requirements:
     kind: stable              # stable | revised_old | revised_new | retracted
     text: ConversionError carries key_path
     introduced: T1
+    alt_patch: alt/R1.patch   # gold with this rule violated (ADR-0012)
     probes:
       - {unit: to_dotted_keys, test: "tests/test_convert.py::test_dotted_missing_key_path"}
   - id: X1p
@@ -231,6 +232,7 @@ requirements:
     kind: retracted
     introduced: T1
     retracted_at: T4
+    alt_patch: alt/Z1.patch   # gold with the withdrawn extra added back (ADR-0012)
     probes: [...]             # pass when the retracted behavior is still present
 core_tests:                   # unit -> upstream test id globs; filtered to "passes under gold AND xprime"
   to_dotted_keys: ["tests/test_convert.py::test_dotted_*"]
@@ -241,9 +243,11 @@ Probes with a path under `probes/` are authored; others refer to upstream tests 
 1. `gold.patch` passes the original verifier (reward 1).
 2. For each pair: `gold.patch` passes X probes and fails X' probes; `xprime.patch` passes X' probes and
    fails X probes.
-3. Core tests per unit are computed (pass under gold and every xprime) and written to
-   `build/harbor/<id>/core.json`. Every xprime must therefore be local (ADR-0008, AUTHORING.md).
-4. Retraction probes fail under `gold.patch`; stable probes pass under gold and every xprime.
+3. Stable probes pass under gold and every other variant and fail under their own `alt_patch`;
+   retraction probes fail under gold and every other variant and pass under their own `alt_patch`
+   (ADR-0012), so every scored probe can detect its event.
+4. Core tests per unit are computed (pass under gold, every xprime, and every alt patch) and
+   written to `build/harbor/<id>/core.json`. All variants must therefore be local.
 
 ### 7.6 Authorship
 Claude drafts `script.yaml`, `gold.yaml`, patches, and probes; a human reviews and sets `reviewed_by`.
