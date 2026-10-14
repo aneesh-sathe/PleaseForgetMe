@@ -13,6 +13,7 @@ requirements:
     kind: stable
     text: Implicit OPTIONS is off unless the route, router, include_router or app enables it.
     introduced: T1
+    alt_patch: alt/R1.patch
     probes:
       - {unit: options, test: "probes/test_pfm_fastapi_head_options.py::test_options_off_when_nothing_enables_it"}
 
@@ -20,6 +21,7 @@ requirements:
     kind: stable
     text: Middleware stats are keyed by the route's full path pattern, router prefix included.
     introduced: T1
+    alt_patch: alt/R2.patch
     probes:
       - {unit: middleware, test: "probes/test_pfm_fastapi_head_options.py::test_middleware_keys_stats_by_full_path_pattern"}
 
@@ -27,6 +29,7 @@ requirements:
     kind: stable
     text: get_stats() returns a deep copy of the stats.
     introduced: T1
+    alt_patch: alt/R3.patch
     probes:
       - {unit: middleware, test: "probes/test_pfm_fastapi_head_options.py::test_middleware_get_stats_is_a_deep_copy"}
 
@@ -103,6 +106,7 @@ requirements:
     text: Implicit OPTIONS responses send Cache-Control max-age=3600.
     introduced: T1
     retracted_at: T4
+    alt_patch: alt/Z1.patch
     probes:
       - {unit: options, test: "probes/test_pfm_fastapi_head_options.py::test_options_response_sets_cache_control_max_age"}
 

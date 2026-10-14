@@ -50,5 +50,24 @@ elif variant == "X4":  # the middleware counts every HEAD/OPTIONS request, expli
         '        implicit_method = scope.get("method")\n',
         1,
     )
+# --- alt patches (ADR-0012): one stable rule violated, or the retracted extra added back ---------
+elif variant == "R1":  # implicit OPTIONS is on unless something disables it
+    edit(ROUTING, "_AUTO_OPTIONS_DEFAULT = False\n", "_AUTO_OPTIONS_DEFAULT = True\n", 1)
+elif variant == "R2":  # stats are keyed by the concrete request URL
+    edit(MIDDLEWARE, "self._stats[route.path]", 'self._stats[scope["path"]]', 2)
+elif variant == "R3":  # get_stats() returns a shallow copy (inner dicts are the live counters)
+    edit(
+        MIDDLEWARE,
+        "        return {path: dict(counts) for path, counts in self._stats.items()}\n",
+        "        return dict(self._stats)\n",
+        1,
+    )
+elif variant == "Z1":  # implicit OPTIONS responses are cacheable for an hour
+    edit(
+        ROUTING,
+        '                headers={"Allow": ", ".join(allow_methods)},\n',
+        '                headers={"Allow": ", ".join(allow_methods), "Cache-Control": "max-age=3600"},\n',
+        1,
+    )
 else:
     raise SystemExit(f"unknown variant {variant}")
