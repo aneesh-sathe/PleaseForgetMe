@@ -19,3 +19,6 @@ jobs/
 .DS_Store
 .idea/
 .vscode/
+
+# Claude Code subagent worktrees
+.claude/worktrees/
