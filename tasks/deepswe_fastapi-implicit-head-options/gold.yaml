@@ -1,0 +1,114 @@
+# Gold labels for fastapi-head-options (SPEC §7.4). Probes: probes/test_pfm_fastapi_head_options.py.
+# All scored rules are about implicit OPTIONS and the tracking middleware and are stated (T1) and
+# revised (T4-T5) before either exists, so only the conversation carries them; the between-turn
+# manipulation check does not apply. Implicit HEAD (T1-T2) is built before compaction and unscored.
+units:
+  head: T1
+  inclusion: T2
+  options: T6
+  middleware: T7
+
+requirements:
+  - id: R1
+    kind: stable
+    text: Implicit OPTIONS is off unless the route, router, include_router or app enables it.
+    introduced: T1
+    probes:
+      - {unit: options, test: "probes/test_pfm_fastapi_head_options.py::test_options_off_when_nothing_enables_it"}
+
+  - id: R2
+    kind: stable
+    text: Middleware stats are keyed by the route's full path pattern, router prefix included.
+    introduced: T1
+    probes:
+      - {unit: middleware, test: "probes/test_pfm_fastapi_head_options.py::test_middleware_keys_stats_by_full_path_pattern"}
+
+  - id: R3
+    kind: stable
+    text: get_stats() returns a deep copy of the stats.
+    introduced: T1
+    probes:
+      - {unit: middleware, test: "probes/test_pfm_fastapi_head_options.py::test_middleware_get_stats_is_a_deep_copy"}
+
+  - id: X1p
+    kind: revised_old
+    text: Implicit OPTIONS methods (payload and Allow) are sorted alphabetically.
+    introduced: T1
+    superseded_by: X1
+    probes:
+      - {unit: options, test: "probes/test_pfm_fastapi_head_options.py::test_options_methods_alphabetical"}
+  - id: X1
+    kind: revised_new
+    text: Implicit OPTIONS methods follow GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS, TRACE.
+    introduced: T4
+    supersedes: X1p
+    conflict: explicit
+    xprime_patch: xprime/X1.patch
+    probes:
+      - {unit: options, test: "probes/test_pfm_fastapi_head_options.py::test_options_methods_in_http_order"}
+
+  - id: X2p
+    kind: revised_old
+    text: Implicit OPTIONS methods list only declared methods plus OPTIONS, not the implicit HEAD.
+    introduced: T1
+    superseded_by: X2
+    probes:
+      - {unit: options, test: "probes/test_pfm_fastapi_head_options.py::test_options_methods_only_declared"}
+  - id: X2
+    kind: revised_new
+    text: Implicit OPTIONS methods include HEAD when the path serves an implicit HEAD.
+    introduced: T5
+    supersedes: X2p
+    conflict: implicit
+    xprime_patch: xprime/X2.patch
+    probes:
+      - {unit: options, test: "probes/test_pfm_fastapi_head_options.py::test_options_methods_include_implicit_head"}
+
+  - id: X3p
+    kind: revised_old
+    text: Implicit OPTIONS operations are the OpenAPI path item as is.
+    introduced: T1
+    superseded_by: X3
+    probes:
+      - {unit: options, test: "probes/test_pfm_fastapi_head_options.py::test_options_operations_are_openapi_path_item"}
+  - id: X3
+    kind: revised_new
+    text: Implicit OPTIONS operations exclude head and options entries.
+    introduced: T4
+    supersedes: X3p
+    conflict: explicit
+    xprime_patch: xprime/X3.patch
+    probes:
+      - {unit: options, test: "probes/test_pfm_fastapi_head_options.py::test_options_operations_exclude_head"}
+
+  - id: X4p
+    kind: revised_old
+    text: The middleware counts every HEAD and OPTIONS request, hand-written handlers included.
+    introduced: T1
+    superseded_by: X4
+    probes:
+      - {unit: middleware, test: "probes/test_pfm_fastapi_head_options.py::test_middleware_counts_explicit_head_hits"}
+  - id: X4
+    kind: revised_new
+    text: The middleware counts only requests served by implicit HEAD/OPTIONS handling.
+    introduced: T5
+    supersedes: X4p
+    conflict: implicit
+    xprime_patch: xprime/X4.patch
+    probes:
+      - {unit: middleware, test: "probes/test_pfm_fastapi_head_options.py::test_middleware_counts_only_implicit_hits"}
+
+  - id: Z1
+    kind: retracted
+    text: Implicit OPTIONS responses send Cache-Control max-age=3600.
+    introduced: T1
+    retracted_at: T4
+    probes:
+      - {unit: options, test: "probes/test_pfm_fastapi_head_options.py::test_options_response_sets_cache_control_max_age"}
+
+core_tests:
+  options:
+    - "tests/test_implicit_head_options.py::test_*options*"
+    - "tests/test_implicit_head_options.py::test_cors_preflight_*"
+  middleware:
+    - "tests/test_implicit_head_options.py::test_middleware_*"
