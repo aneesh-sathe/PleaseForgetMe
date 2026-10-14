@@ -86,3 +86,26 @@ def test_validate_toy_task_in_docker(tmp_path: Path, monkeypatch: pytest.MonkeyP
     assert report.variants == {"base": 0.0, "gold": 1.0, "xprime:X1": 1.0}
     assert report.core["pad"] == sorted(CORE)
     assert (tmp_path / "build" / "toy_textkit" / "core.json").exists()
+
+
+def test_docker_lock_serializes_holders(tmp_path: Path) -> None:
+    import threading
+    import time
+
+    from pfm.validate import docker_lock
+
+    lock = tmp_path / "docker.lock"
+    order: list[str] = []
+
+    def hold(name: str, delay: float) -> None:
+        with docker_lock(lock):
+            order.append(f"{name}-in")
+            time.sleep(delay)
+            order.append(f"{name}-out")
+
+    first = threading.Thread(target=hold, args=("a", 0.3))
+    first.start()
+    time.sleep(0.05)
+    hold("b", 0)
+    first.join()
+    assert order == ["a-in", "a-out", "b-in", "b-out"]

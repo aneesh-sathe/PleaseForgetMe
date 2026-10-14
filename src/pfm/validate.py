@@ -8,12 +8,15 @@ variants: base (no patch), `gold.patch`, and each `xprime/*.patch`. Then checks:
   4. core tests per unit = matching tests that pass under gold AND every xprime -> core.json
 """
 
+import contextlib
+import fcntl
 import fnmatch
 import json
 import shutil
 import subprocess
 import tempfile
 import tomllib
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -22,6 +25,22 @@ from pfm.schemas import Gold, Requirement, TurnScript, validate_static
 from pfm.scoring import CORE_FILE, RESULTS_FILE
 
 VALIDATION_FILE = "validation.json"
+DOCKER_LOCK = Path(tempfile.gettempdir()) / "pfm-docker.lock"
+"""Machine-wide lock so parallel validations (e.g. several worktrees) take turns using Docker."""
+
+
+@contextlib.contextmanager
+def docker_lock(path: Path = DOCKER_LOCK) -> Iterator[None]:
+    with path.open("a") as fh:
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print(f"waiting for the Docker lock ({path})...", flush=True)
+            fcntl.flock(fh, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(fh, fcntl.LOCK_UN)
 
 
 @dataclass
@@ -163,15 +182,16 @@ def run_variant(
 def validate_task(task_dir: Path, upstream_root: Path, build_root: Path) -> ValidationReport:
     built = convert_task(task_dir, upstream_root, build_root)
     gold = Gold.load(task_dir / "gold.yaml")
-    image = task_image(built)
-    variants = {
-        "base": run_variant(image, built, "base", None),
-        "gold": run_variant(image, built, "gold", task_dir / "gold.patch"),
-    }
-    for _, new in gold.revision_pairs():
-        assert new.xprime_patch is not None
-        name = f"xprime:{new.id}"
-        variants[name] = run_variant(image, built, name, task_dir / new.xprime_patch)
+    with docker_lock():
+        image = task_image(built)
+        variants = {
+            "base": run_variant(image, built, "base", None),
+            "gold": run_variant(image, built, "gold", task_dir / "gold.patch"),
+        }
+        for _, new in gold.revision_pairs():
+            assert new.xprime_patch is not None
+            name = f"xprime:{new.id}"
+            variants[name] = run_variant(image, built, name, task_dir / new.xprime_patch)
     report = evaluate(gold, variants, task_dir.name)
     script = TurnScript.load(task_dir / "script.yaml")
     report.warnings = validate_static(script, gold, task_dir).warnings + report.warnings
