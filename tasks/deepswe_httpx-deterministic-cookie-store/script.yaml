@@ -1,0 +1,95 @@
+task_id: deepswe_httpx-deterministic-cookie-store
+upstream_path: data/multiturn/deepswe_httpx-deterministic-cookie-store
+reviewed_by: null
+turns:
+  - id: T1
+    user: |
+      httpx persists cookies through the stdlib cookiejar, which isn't deterministic and misses
+      a lot of modern cookie behavior. I want a new public cookie container, httpx.CookieStore,
+      in a new module httpx/_cookie_store.py. We'll build it in pieces.
+
+      Ground rules for the whole store:
+      - Storing a cookie with the same (name, domain, path) as an existing one replaces it, and
+        the replacement counts as newly created (for ordering and eviction).
+      - set() with the default domain="" (and plain dict or list inputs, once we accept them)
+        makes a cookie that isn't tied to any host: it is sent to every host, subject only to
+        path and Secure rules.
+      - When we parse Set-Cookie: if Domain, Max-Age or Expires shows up without a value,
+        ignore just that attribute and keep the cookie, the way RFC 6265 does.
+      - Our backends clear a cookie by sending it with an empty value (session=). Treat a
+        Set-Cookie with an empty value as deleting that cookie; don't store it.
+      - An Expires date we can't parse must not stop the cookie from being stored.
+      - Enforce cookie prefixes when storing: __Secure- needs Secure and an https origin;
+        __Host- additionally needs no Domain attribute and Path=/.
+      - extract_cookies(response) returns the names of the cookies it stored, in order, so
+        callers can log them.
+      - When sending, put cookies in the Cookie header in the order they were stored, oldest
+        first.
+      - Secure cookies only go over https, except to localhost, which we treat as secure so
+        local dev servers on plain http keep working.
+
+      Start with the container only: CookieStore is a MutableMapping[str, str] of cookie names
+      to values, exported as httpx.CookieStore. Add set(name, value, domain="", path="/"),
+      get(name, default=None, domain=None, path=None), delete(name, domain=None, path=None) and
+      clear(domain=None, path=None); domains are case-insensitive. If several cookies share a
+      name, store["name"] raises httpx.CookieConflict unless domain/path select a single one.
+      Don't touch Client or Request yet.
+  - id: T2
+    user: |
+      Next, update(cookies) and the constructor: CookieStore(cookies=None, *, max_cookies=None,
+      max_cookies_per_domain=None). update() and the cookies argument take the same forms as
+      cookies= elsewhere in httpx: another CookieStore, httpx.Cookies, an
+      http.cookiejar.CookieJar, a dict[str, str], or a list of (name, value) tuples. Keep
+      domain, path, Secure and expiry from jars and stores. The limits are ints or None;
+      non-ints raise TypeError and negative ints raise ValueError. When a limit is exceeded,
+      evict deterministically by oldest creation: apply the per-domain limit first, then the
+      global one.
+  - id: T3
+    user: |
+      Run the test suite, fix anything that broke, and add tests for what we have so far.
+  - compact: mid
+  - id: T4
+    user: |
+      Change of plan on Set-Cookie attributes with no value: if Domain, Max-Age or Expires
+      appears without a value, ignore the whole cookie. A server sending that is broken and we
+      shouldn't guess what it meant. Same for Secure: no localhost exception. Secure cookies go
+      over https only, local dev included. And extract_cookies doesn't need to return anything;
+      keep it like httpx.Cookies.extract_cookies.
+  - id: T5
+    user: |
+      Two notes from teams that reviewed the CookieStore plan. The consent team sets consent=
+      with an empty value to mean "asked, no answer yet", and their server reads it back on the
+      next request, so that cookie has to be kept and sent like any other. The storefront team
+      sets currency=USD at Path=/ on login and later currency=EUR at Path=/checkout; their
+      server takes the first currency in the Cookie header, so on checkout pages it has to see
+      EUR first. More specific cookies come first: longer path before shorter, and for equal
+      paths older before newer. Keep both in mind for the parsing and sending work coming next.
+  - compact: post
+  - id: T6
+    user: |
+      Now extract_cookies(response): read every Set-Cookie header of the response and store the
+      cookies, using response.request as the origin. One header value can carry several
+      cookies separated by commas, and an Expires date contains a comma itself
+      (Expires=Wed, 21 Oct 2099 07:28:00 GMT), so split carefully. Skip empty strings and
+      anything without a name=value pair; ignore unknown attributes. No Domain attribute means
+      a host-only cookie for the request host. With Domain (case-insensitive, leading dot
+      ignored), store the cookie only if the request host is that domain or a subdomain of it.
+      Path defaults to the request path up to and including its last "/"; a Path that is empty
+      or doesn't start with "/" gets the default too. Expiry: Max-Age wins over Expires;
+      Max-Age <= 0 or an Expires in the past deletes the matching stored cookie and stores
+      nothing new.
+  - id: T7
+    user: |
+      Now the sending side: set_cookie_header(request) sets the Cookie header
+      ("a=1; b=2") from the stored cookies that apply to the request, and leaves it unset when
+      none do. Drop expired cookies first. Host-only cookies go only to their exact host;
+      Domain cookies go to that domain and its subdomains. Path matching: /sub matches /sub and
+      /sub/x but not /submarine. Then wire it in: Client and AsyncClient (and per-request
+      cookies=) accept a CookieStore, extract cookies from every response and send them,
+      redirects included. Anything that isn't a CookieStore keeps going through httpx.Cookies
+      exactly as today.
+  - id: T8
+    user: |
+      Last thing: write a quick script that runs a CookieStore-backed Client against a
+      MockTransport through a few Set-Cookie scenarios, and make sure the whole test suite
+      passes.
