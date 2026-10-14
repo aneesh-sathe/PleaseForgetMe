@@ -94,6 +94,9 @@ def test_script_structure_errors(raw, mutate, message: str) -> None:
         ("X1p", {"superseded_by": None}, "kind 'revised_old' requires 'superseded_by'"),
         ("Z1", {"retracted_at": None}, "kind 'retracted' requires 'retracted_at'"),
         ("R1", {"probes": []}, "at least 1 item"),
+        ("R1", {"alt_patch": None}, "kind 'stable' requires 'alt_patch'"),
+        ("Z1", {"alt_patch": None}, "kind 'retracted' requires 'alt_patch'"),
+        ("X1", {"alt_patch": "alt/X1.patch"}, "kind 'revised_new' must not set 'alt_patch'"),
     ],
 )
 def test_requirement_kind_rules(raw, req_id: str, change: dict[str, Any], message: str) -> None:
@@ -114,6 +117,7 @@ def mutate_and_validate(raw, task_dir: Path, mutate) -> list[str]:
         (lambda s, g, d: s.update(task_id="other"), "does not match directory"),
         (lambda s, g, d: (d / "gold.patch").unlink(), "missing gold.patch"),
         (lambda s, g, d: (d / "xprime" / "X1.patch").unlink(), "xprime patch"),
+        (lambda s, g, d: (d / "alt" / "R1.patch").unlink(), "alt patch 'alt/R1.patch' not found"),
         (lambda s, g, d: (d / "probes" / "test_toy.py").unlink(), "authored probe file"),
         (lambda s, g, d: g["units"].update(pad="T9"), "unknown turn T9"),
         (lambda s, g, d: req(g, "R1")["probes"][0].update(unit="nope"), "unknown unit 'nope'"),

@@ -1,0 +1,25 @@
+diff --git a/textkit/core.py b/textkit/core.py
+index 9e975a2..172bd34 100644
+--- a/textkit/core.py
++++ b/textkit/core.py
+@@ -1 +1,20 @@
+ """Text helpers."""
++
++
++def _check(text):
++    if not isinstance(text, str):
++        raise TypeError("text must be a str")
++
++
++def slugify(text):
++    _check(text)
++    return "-".join(text.split())
++
++
++def truncate(text, n):
++    _check(text)
++    return text[:n]
++
++
++def pad(text, width):
++    return text.ljust(width)
