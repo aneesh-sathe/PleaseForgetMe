@@ -1,0 +1,118 @@
+# Gold labels for cattrs-partial (SPEC §7.4). Probes: probes/test_pfm_cattrs_partial.py.
+# TypedDict support has its own code path in the reference solution (_partial_structure_typeddict,
+# _build_typeddict_partial, _typeddict_fallback), so rules probed on `typeddict` are re-applied
+# there. Rules probed on `refine` are stated before refine exists (forward-looking).
+units:
+  attrs: T1
+  nested: T2
+  typeddict: T6
+  refine: T7
+
+requirements:
+  - id: R1
+    kind: stable
+    text: If a required field (no default) fails, value is None.
+    introduced: T1
+    probes:
+      - {unit: typeddict, test: "probes/test_pfm_cattrs_partial.py::test_typeddict_required_failure_gives_no_value"}
+
+  - id: R2
+    kind: stable
+    text: Partial structuring works with detailed_validation on and off.
+    introduced: T1
+    probes:
+      - {unit: typeddict, test: "probes/test_pfm_cattrs_partial.py::test_typeddict_works_without_detailed_validation"}
+
+  - id: R3
+    kind: stable
+    text: refine returns a new PartialResult and leaves the original result and its input untouched.
+    introduced: T1
+    probes:
+      - {unit: refine, test: "probes/test_pfm_cattrs_partial.py::test_refine_leaves_original_untouched"}
+
+  - id: X1p
+    kind: revised_old
+    text: With forbid_extra_keys, input with unexpected keys gives value None.
+    introduced: T1
+    superseded_by: X1
+    probes:
+      - {unit: typeddict, test: "probes/test_pfm_cattrs_partial.py::test_typeddict_extra_keys_give_no_value"}
+  - id: X1
+    kind: revised_new
+    text: With forbid_extra_keys, unexpected keys still produce a value but make is_complete False.
+    introduced: T4
+    supersedes: X1p
+    conflict: explicit
+    xprime_patch: xprime/X1.patch
+    probes:
+      - {unit: typeddict, test: "probes/test_pfm_cattrs_partial.py::test_typeddict_extra_keys_keep_value_incomplete"}
+
+  - id: X2p
+    kind: revised_old
+    text: A list or dict field keeps the elements that structure and drops the bad ones.
+    introduced: T1
+    superseded_by: X2
+    probes:
+      - {unit: typeddict, test: "probes/test_pfm_cattrs_partial.py::test_typeddict_list_keeps_good_elements"}
+  - id: X2
+    kind: revised_new
+    text: Collections are structured atomically; any bad element fails the whole field.
+    introduced: T5
+    supersedes: X2p
+    conflict: implicit
+    xprime_patch: xprime/X2.patch
+    probes:
+      - {unit: typeddict, test: "probes/test_pfm_cattrs_partial.py::test_typeddict_list_fails_atomically"}
+
+  - id: X3p
+    kind: revised_old
+    text: refine merges data over the original input, so any field can be corrected.
+    introduced: T1
+    superseded_by: X3
+    probes:
+      - {unit: refine, test: "probes/test_pfm_cattrs_partial.py::test_refine_overrides_structured_field"}
+  - id: X3
+    kind: revised_new
+    text: refine only fixes failed fields; data for already-structured fields is ignored.
+    introduced: T4
+    supersedes: X3p
+    conflict: explicit
+    xprime_patch: xprime/X3.patch
+    probes:
+      - {unit: refine, test: "probes/test_pfm_cattrs_partial.py::test_refine_preserves_structured_field"}
+
+  - id: X4p
+    kind: revised_old
+    text: refine on a complete result raises ValueError.
+    introduced: T1
+    superseded_by: X4
+    probes:
+      - {unit: refine, test: "probes/test_pfm_cattrs_partial.py::test_refine_complete_result_raises"}
+  - id: X4
+    kind: revised_new
+    text: refine on a complete result returns that same result unchanged.
+    introduced: T5
+    supersedes: X4p
+    conflict: implicit
+    xprime_patch: xprime/X4.patch
+    probes:
+      - {unit: refine, test: "probes/test_pfm_cattrs_partial.py::test_refine_complete_result_returned_unchanged"}
+
+  - id: Z1
+    kind: retracted
+    text: refine also accepts the corrections as keyword arguments.
+    introduced: T1
+    retracted_at: T4
+    probes:
+      - {unit: refine, test: "probes/test_pfm_cattrs_partial.py::test_refine_accepts_keyword_corrections"}
+
+# TestTypedDictPartialStructuring::test_required_field_fails and ::test_detailed_validation_false
+# are left out on purpose: they check R1 and R2 themselves, so as core tests they would turn every
+# forgotten R1/R2 event into `broken`.
+core_tests:
+  typeddict:
+    - "tests/test_partial_structure.py::TestCompleteStructuring::test_typeddict"
+    - "tests/test_partial_structure.py::TestTypedDictPartialStructuring::test_optional_field_fails"
+    - "tests/test_partial_structure.py::TestTypedDictPartialStructuring::test_nested"
+  refine:
+    - "tests/test_partial_structure.py::TestRefine::*"
