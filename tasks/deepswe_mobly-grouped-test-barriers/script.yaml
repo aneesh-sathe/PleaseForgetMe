@@ -1,0 +1,105 @@
+task_id: deepswe_mobly-grouped-test-barriers
+upstream_path: data/multiturn/deepswe_mobly-grouped-test-barriers
+reviewed_by: null
+turns:
+  - id: T1
+    user: |
+      Mobly runs a test class against all its devices as one blob. I want grouped execution:
+      devices split into groups, per-group setup and teardown, tests running on every device
+      of a group at once, and named barriers to keep those devices in lockstep. We'll build it
+      in stages on BaseTestClass.
+
+      Ground rules for the barrier helpers we'll add later, synchronized_step(name,
+      timeout=None) and its with-statement form synchronized_context(name, timeout=None):
+      - timeout is in seconds. None or 0 means no limit; our testbed configs use 0 for "off".
+      - A negative timeout is a caller bug: raise ValueError.
+      - In group_setup and group_teardown they never block. There is one call per group, so
+        there is nobody to wait for.
+      - In test methods they only sync when the config defines explicit groups (grouping comes
+        next). Otherwise they return immediately without waiting.
+      - Called anywhere else (global hooks, setup_class, teardown_class) they do nothing. Our
+        shared helpers get called from setup_class too and shouldn't blow up there.
+      - If a barrier times out, or breaks because a peer errored, release everyone still
+        waiting, clean the barrier up, and fail the test: raise signals.TestFailure with the
+        barrier name in the message.
+      - synchronized_context syncs on entry and again on exit, so all participants leave the
+        block together.
+      - Both hand back the arrival index, like threading.Barrier.wait (0 to n-1, different for
+        each participant): synchronized_step returns it and synchronized_context yields it, so
+        a test can elect a leader.
+
+      Start with the class-wide hooks: global_setup() runs once before anything else in the
+      class and global_teardown() once at the very end. If global_setup raises, record the
+      error under the name global_setup, run no tests, and still run global_teardown.
+  - id: T2
+    user: |
+      Now device groups. The config entries come from config.controller_configs, and every
+      entry is a participant. A dict entry takes its group from "group" (default "default")
+      and its id from "id" (default None); any other entry is group "default", id None. If the
+      registered controller objects pair up 1:1 with the entries, the participants are those
+      objects; otherwise they're the raw entries. Group and id always come from the config
+      entry.
+
+      Add group_setup(devices) and group_teardown(devices) hooks; devices is the group's
+      participant list. Three modes:
+      - No entries: run each test method once, skip group_setup/group_teardown, still run
+        global_setup/global_teardown.
+      - Implicit (entries exist but no dict has a "group" key): one "default" group. Call
+        group_setup once with all devices, run each test once in total, then group_teardown
+        once.
+      - Explicit (any dict has a "group" key): group by "group". Per group: group_setup once,
+        then run the tests once per participant, concurrently, then group_teardown once.
+        Result records keep the original test method name (no "[id]" suffix), and an
+        expectation failure must land on the record of the participant that hit it.
+
+      If group_setup raises or returns False, skip that group's tests, still run its
+      group_teardown, and carry on with the other groups. group_teardown also runs when tests
+      fail.
+  - id: T3
+    user: |
+      Run the test suite, fix anything that broke, and add tests for the hooks and the three
+      grouping modes.
+  - compact: mid
+  - id: T4
+    user: |
+      Change of plan on the barrier helpers, before anyone writes them. A barrier that times
+      out or breaks raises signals.TestError, not TestFailure: a peer that never showed up is
+      a testbed problem, not a failed check, and FAIL results get filed as product bugs. Still
+      release the waiters, clean up, and name the barrier in the message. synchronized_context
+      syncs on entry only; the exit barrier just makes fast devices idle until the slowest one
+      finishes its block. And drop the arrival index: leader election by arrival order made a
+      test flaky. Neither helper returns or yields anything.
+  - id: T5
+    user: |
+      Two notes from the lab team on the barrier plan. Their retry wrapper passes whatever is
+      left of its time budget as the barrier timeout, so once the budget is spent it passes 0;
+      on the old harness that hung a nightly suite for nine hours. A zero timeout means there
+      is no time left: raise signals.TestError right away. And their shared helpers call
+      synchronized_step from setup_class; on the old harness that silently did nothing, people
+      assumed the phones were in lockstep, and they lost a day. Calling either helper anywhere
+      except group_setup, group_teardown, or a test method is a bug in the test: raise
+      signals.TestError, with the literal string synchronized_step in its details (from either
+      helper) so the log alerts catch it.
+  - compact: post
+  - id: T6
+    user: |
+      Now the barriers. Add synchronized_step(name, timeout=None) to BaseTestClass: a named
+      barrier for the participants of the current group. Each participant blocks in it until
+      all of them have reached the same name. A barrier is keyed by (test class instance,
+      group, current hook or test name, name), and once a barrier completes, using the same
+      name again creates a fresh barrier.
+  - id: T7
+    user: |
+      Then synchronized_context(name, timeout=None), the with-statement form of
+      synchronized_step.
+
+      Tests also need to know their device. Add self.current_device and
+      self.current_device_id. They exist only in group_setup, group_teardown, and test
+      methods; anywhere else, accessing them raises AttributeError. In group_setup and
+      group_teardown they're the first device in that group's list. In a test method they're
+      the participant running it in explicit mode and the first device in implicit mode; with
+      no config entries, accessing them raises.
+  - id: T8
+    user: |
+      Last thing: add tests for the barriers and the device context, and make sure the whole
+      test suite passes.
