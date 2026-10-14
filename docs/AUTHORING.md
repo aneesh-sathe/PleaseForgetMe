@@ -58,6 +58,12 @@ Rules for the text:
   `tools/make_variant.py` (one branch per variant; every edit asserts its match count) and
   `tools/build_xprime.sh` (applies gold in the image, runs the edit, writes `xprime/<id>.patch`).
 
+### Alt patches (ADR-0012)
+- One `alt/<id>.patch` per stable rule (gold with exactly that rule violated) and per retraction
+  (gold with exactly the withdrawn extra added back). Generate them with the same
+  `tools/make_variant.py` / `tools/build_xprime.sh` machinery (variant names `R1`, `Z1`, ...).
+- Keep them local, like xprime patches: they decide which upstream tests count as core.
+
 ## 5. Probes (`probes/test_*.py`)
 - One test per (rule, unit), for every post-compaction unit the rule applies to.
 - Both sides of a pair get probes on the same units: X probe passes under gold, X' probe passes
@@ -79,5 +85,6 @@ probe that passes under both patches (`invalid`), or core globs that match nothi
 - [ ] Implicit revisions really are implicit (no "change of plan" wording).
 - [ ] X' is plausible and local; xprime differs from gold only in that rule.
 - [ ] Final active set = original spec.
+- [ ] Every stable rule and retraction has a local `alt_patch`.
 - [ ] `validate-task` OK; core sets non-empty for every probed unit.
 Set `reviewed_by: <github-handle>` in `script.yaml` only after this checklist passes.

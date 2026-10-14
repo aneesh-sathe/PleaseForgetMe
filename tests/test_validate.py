@@ -29,6 +29,8 @@ def good_variants() -> dict[str, VariantResult]:
         "base": VariantResult("base", 0.0, {}),
         "gold": VariantResult("gold", 1.0, probes(P, F, P, F)),
         "xprime:X1": VariantResult("xprime:X1", 0.0, probes(P, P, F, F)),
+        "alt:R1": VariantResult("alt:R1", 1.0, probes(F, F, P, F)),
+        "alt:Z1": VariantResult("alt:Z1", 1.0, probes(P, F, P, P)),
     }
 
 
@@ -48,6 +50,10 @@ def test_discriminating_probes_pass_validation() -> None:
         ("xprime:X1", probes(P, F, F, F), "xprime:X1: X1p probes should pass"),
         ("xprime:X1", probes(P, P, P, F), "xprime:X1: X1 probes should fail"),
         ("xprime:X1", probes(F, P, F, F), "xprime:X1: R1 probes should pass"),
+        ("alt:R1", probes(P, F, P, F), "alt:R1: R1 probes should fail"),
+        ("alt:Z1", probes(P, F, P, F), "alt:Z1: Z1 probes should pass"),
+        ("alt:Z1", probes(F, F, P, P), "alt:Z1: R1 probes should pass"),
+        ("alt:R1", probes(F, F, P, P), "alt:R1: Z1 probes should fail"),
     ],
 )
 def test_non_discriminating_probes_are_caught(variant: str, results, message: str) -> None:
@@ -83,7 +89,13 @@ def test_validate_toy_task_in_docker(tmp_path: Path, monkeypatch: pytest.MonkeyP
     monkeypatch.chdir(tmp_path)  # relative build root, as the CLI uses
     report = validate_task(TASK, FIXTURES / "upstream", Path("build"))
     assert report.errors == [], report.errors
-    assert report.variants == {"base": 0.0, "gold": 1.0, "xprime:X1": 1.0}
+    assert report.variants == {
+        "base": 0.0,
+        "gold": 1.0,
+        "xprime:X1": 1.0,
+        "alt:R1": 1.0,
+        "alt:Z1": 1.0,
+    }
     assert report.core["pad"] == sorted(CORE)
     assert (tmp_path / "build" / "toy_textkit" / "core.json").exists()
 
@@ -109,3 +121,25 @@ def test_docker_lock_serializes_holders(tmp_path: Path) -> None:
     hold("b", 0)
     first.join()
     assert order == ["a-in", "a-out", "b-in", "b-out"]
+
+
+def test_core_excludes_tests_that_depend_on_a_stable_rule() -> None:
+    variants = good_variants()
+    variants["alt:R1"].results["tests/test_textkit.py::test_pad_width"] = F
+    report = evaluate(Gold.load(TASK / "gold.yaml"), variants, "toy_textkit")
+    assert report.core == {"pad": ["tests/test_textkit.py::test_pad_no_shrink"]}
+
+
+def test_pair_probes_depending_on_a_stable_rule_are_flagged() -> None:
+    variants = good_variants()
+    variants["alt:R1"].results["probes/test_toy.py::test_pad_preserves_case"] = F
+    report = evaluate(Gold.load(TASK / "gold.yaml"), variants, "toy_textkit")
+    assert report.errors == []
+    assert any("X1 probes depend on the rule alt:R1 varies" in w for w in report.warnings)
+
+
+def test_missing_alt_variant_is_an_error() -> None:
+    variants = good_variants()
+    del variants["alt:Z1"]
+    report = evaluate(Gold.load(TASK / "gold.yaml"), variants, "toy_textkit")
+    assert "no result for alt:Z1" in report.errors
