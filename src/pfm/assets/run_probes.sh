@@ -8,6 +8,13 @@ rm -rf /app/pfm_probes
 if [ -d /tests/pfm/probes ]; then
     cp -r /tests/pfm/probes /app/pfm_probes
 fi
+# Some task images run their own tests without pytest (e.g. stestr); install it only for the probe
+# run, after the agent and the upstream verifier are done.
+if ! python -m pytest --version >/dev/null 2>&1; then
+    echo "[pfm] pytest not found; installing it for the probe run"
+    python -m pip install -q "pytest>=7,<9" > /logs/verifier/pfm_pip.log 2>&1 \
+        || echo "[pfm] pytest install failed (see pfm_pip.log)"
+fi
 mapfile -t FILES < /tests/pfm/test_files.txt
 PFM_RESULTS=/logs/verifier/pfm_results.json \
 PYTHONPATH="/tests/pfm${PYTHONPATH:+:$PYTHONPATH}" \
