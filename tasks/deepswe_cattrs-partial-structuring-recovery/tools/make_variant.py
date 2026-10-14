@@ -173,5 +173,57 @@ elif variant == "X4":  # refine on a complete result raises ValueError
         '            raise ValueError("Cannot refine a complete result")\n',
         1,
     )
+elif variant == "R1":  # alt: a TypedDict still gets a value when a required key fails
+    edit(
+        PARTIAL,
+        "        required_failed = failed_fields & required_keys\n",
+        "        required_failed: set[str] = set()\n",
+        1,
+    )
+    edit(
+        PARTIAL,
+        "    if failed_fields & required_keys:\n"
+        "        return _make_result(\n"
+        "            converter, cl, data,\n"
+        "            structured_fields=successful_fields,\n"
+        "            failed_fields=failed_fields,\n"
+        "            error_map=per_field_errors,\n"
+        "        )\n"
+        "\n",
+        "",
+        1,
+    )
+elif variant == "R2":  # alt: TypedDicts give up when detailed_validation is off
+    edit(
+        PARTIAL,
+        "        # Non-ClassValidationError: fall back to per-field probing.\n"
+        "        return _typeddict_fallback(\n"
+        "            converter, data, cl, hints, required_keys, all_keys,\n"
+        "            missing_required_keys\n"
+        "        )\n",
+        "        # Non-ClassValidationError (detailed_validation=False): no per-field results.\n"
+        "        return _make_result(converter, cl, data, failed_fields=input_keys & all_keys)\n",
+        1,
+    )
+elif variant == "R3":  # alt: refine merges corrections into the original result's input
+    edit(
+        PARTIAL,
+        "        merged = dict(self._data) if isinstance(self._data, dict) else {}\n",
+        "        merged = self._data if isinstance(self._data, dict) else {}\n",
+        1,
+    )
+elif variant == "Z1":  # alt: refine also takes the corrections as keyword arguments
+    edit(
+        PARTIAL,
+        "    def refine(self, data: dict) -> PartialResult[T]:\n",
+        "    def refine(self, data: Optional[dict] = None, **fields: Any) -> PartialResult[T]:\n",
+        1,
+    )
+    edit(
+        PARTIAL,
+        "        if self.is_complete:\n            return self\n",
+        "        data = {**(data or {}), **fields}\n        if self.is_complete:\n            return self\n",
+        1,
+    )
 else:
     raise SystemExit(f"unknown variant {variant}")

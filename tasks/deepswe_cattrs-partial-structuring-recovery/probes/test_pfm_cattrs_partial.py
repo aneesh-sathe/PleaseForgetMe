@@ -97,8 +97,9 @@ def test_typeddict_extra_keys_give_no_value():
 
 
 # --- X2 / X2p: a list with a bad element fails whole / keeps its good elements ----------------
+# Default detailed_validation, so the score does not depend on R2 (detailed_validation off).
 def _bad_list():
-    return partial({"items": [1, "x", 3], "name": "n"}, OrderTD, dv=False)
+    return partial({"items": [1, "x", 3], "name": "n"}, OrderTD)
 
 
 def test_typeddict_list_fails_atomically():

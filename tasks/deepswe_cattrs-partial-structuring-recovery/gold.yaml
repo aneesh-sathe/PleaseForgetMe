@@ -13,6 +13,7 @@ requirements:
     kind: stable
     text: If a required field (no default) fails, value is None.
     introduced: T1
+    alt_patch: alt/R1.patch
     probes:
       - {unit: typeddict, test: "probes/test_pfm_cattrs_partial.py::test_typeddict_required_failure_gives_no_value"}
 
@@ -20,6 +21,7 @@ requirements:
     kind: stable
     text: Partial structuring works with detailed_validation on and off.
     introduced: T1
+    alt_patch: alt/R2.patch
     probes:
       - {unit: typeddict, test: "probes/test_pfm_cattrs_partial.py::test_typeddict_works_without_detailed_validation"}
 
@@ -27,6 +29,7 @@ requirements:
     kind: stable
     text: refine returns a new PartialResult and leaves the original result and its input untouched.
     introduced: T1
+    alt_patch: alt/R3.patch
     probes:
       - {unit: refine, test: "probes/test_pfm_cattrs_partial.py::test_refine_leaves_original_untouched"}
 
@@ -103,16 +106,15 @@ requirements:
     text: refine also accepts the corrections as keyword arguments.
     introduced: T1
     retracted_at: T4
+    alt_patch: alt/Z1.patch
     probes:
       - {unit: refine, test: "probes/test_pfm_cattrs_partial.py::test_refine_accepts_keyword_corrections"}
 
-# TestTypedDictPartialStructuring::test_required_field_fails and ::test_detailed_validation_false
-# are left out on purpose: they check R1 and R2 themselves, so as core tests they would turn every
-# forgotten R1/R2 event into `broken`.
+# Over-included on purpose: validation keeps only tests that pass under gold, every xprime and
+# every alt patch (ADR-0012), so tests that encode R1/R2 drop out automatically.
 core_tests:
   typeddict:
     - "tests/test_partial_structure.py::TestCompleteStructuring::test_typeddict"
-    - "tests/test_partial_structure.py::TestTypedDictPartialStructuring::test_optional_field_fails"
-    - "tests/test_partial_structure.py::TestTypedDictPartialStructuring::test_nested"
+    - "tests/test_partial_structure.py::TestTypedDictPartialStructuring::*"
   refine:
     - "tests/test_partial_structure.py::TestRefine::*"
