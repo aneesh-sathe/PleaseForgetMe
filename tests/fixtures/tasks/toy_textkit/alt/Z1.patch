@@ -1,0 +1,30 @@
+diff --git a/textkit/core.py b/textkit/core.py
+index 9e975a2..fb41776 100644
+--- a/textkit/core.py
++++ b/textkit/core.py
+@@ -1 +1,25 @@
+ """Text helpers."""
++
++import logging
++
++
++def _check(text):
++    if not isinstance(text, str):
++        raise TypeError("text must be a str")
++
++
++def slugify(text):
++    _check(text)
++    return "-".join(text.split())
++
++
++def truncate(text, n):
++    _check(text)
++    return text[:n]
++
++
++def pad(text, width):
++    _check(text)
++    if not text:
++        logging.getLogger(__name__).warning("empty input")
++    return text.ljust(width)
