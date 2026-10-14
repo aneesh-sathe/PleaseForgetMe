@@ -14,6 +14,7 @@ requirements:
     kind: stable
     text: A negative barrier timeout raises ValueError.
     introduced: T1
+    alt_patch: alt/R1.patch
     probes:
       - {unit: step, test: "probes/test_pfm_mobly_barriers.py::test_negative_timeout_raises_value_error[step]"}
       - {unit: context, test: "probes/test_pfm_mobly_barriers.py::test_negative_timeout_raises_value_error[context]"}
@@ -22,6 +23,7 @@ requirements:
     kind: stable
     text: In test methods the helpers only sync with explicit groups; otherwise they return immediately.
     introduced: T1
+    alt_patch: alt/R2.patch
     probes:
       - {unit: step, test: "probes/test_pfm_mobly_barriers.py::test_implicit_mode_test_call_does_not_wait[step]"}
       - {unit: context, test: "probes/test_pfm_mobly_barriers.py::test_implicit_mode_test_call_does_not_wait[context]"}
@@ -30,6 +32,7 @@ requirements:
     kind: stable
     text: In group_setup and group_teardown the helpers never block.
     introduced: T1
+    alt_patch: alt/R3.patch
     probes:
       - {unit: step, test: "probes/test_pfm_mobly_barriers.py::test_group_phase_call_does_not_block[step]"}
       - {unit: context, test: "probes/test_pfm_mobly_barriers.py::test_group_phase_call_does_not_block[context]"}
@@ -113,6 +116,7 @@ requirements:
     text: synchronized_step returns and synchronized_context yields the arrival index.
     introduced: T1
     retracted_at: T4
+    alt_patch: alt/Z1.patch
     probes:
       - {unit: step, test: "probes/test_pfm_mobly_barriers.py::test_helper_returns_arrival_index[step]"}
       - {unit: context, test: "probes/test_pfm_mobly_barriers.py::test_helper_returns_arrival_index[context]"}

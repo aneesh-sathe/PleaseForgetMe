@@ -1,4 +1,5 @@
-"""Turn the gold solution into one X' variant. Every edit must match an exact expected count."""
+"""Turn the gold solution into one variant: an X' (xprime), or a stable rule violated / the
+retracted extra added back (alt). Every edit must match an exact expected count."""
 
 import sys
 from pathlib import Path
@@ -51,6 +52,50 @@ elif variant == "X4":  # synchronized_context syncs on entry and again on exit
         "    self.synchronized_step(name, timeout=timeout)\n    yield\n",
         "    self.synchronized_step(name, timeout=timeout)\n    yield\n"
         "    self.synchronized_step(f'{name}:exit', timeout=timeout)\n",
+        1,
+    )
+elif variant == "R1":  # violated: a negative timeout is passed straight to the barrier
+    edit(
+        BASE,
+        "    if timeout is not None and timeout < 0:\n"
+        "      raise ValueError('Timeout must be non-negative')\n",
+        "",
+        1,
+    )
+# R2/R3 alts size the barrier to the devices instead of returning at once. The wait is bounded
+# so upstream tests that call without a timeout fail instead of deadlocking the verifier.
+elif variant == "R2":  # violated: test calls without explicit groups wait for every device
+    edit(
+        BASE,
+        "        else:\n          device_count = 1\n        self._barriers[barrier_key]",
+        "        else:\n"
+        "          device_count = sum(len(d) for d in self._device_groups.values()) or 1\n"
+        "          timeout = 2 if timeout is None else timeout\n"
+        "        self._barriers[barrier_key]",
+        1,
+    )
+elif variant == "R3":  # violated: group_setup/group_teardown calls wait for the whole group
+    edit(
+        BASE,
+        "        if self._current_phase_value in [STAGE_NAME_GROUP_SETUP, STAGE_NAME_GROUP_TEARDOWN]:\n"
+        "          device_count = 1\n",
+        "        if self._current_phase_value in [STAGE_NAME_GROUP_SETUP, STAGE_NAME_GROUP_TEARDOWN]:\n"
+        "          device_count = len(self._device_groups.get(self._current_group_id_value, [])) or 1\n"
+        "          timeout = 2 if timeout is None else timeout\n",
+        1,
+    )
+elif variant == "Z1":  # retracted extra back: step returns, context yields the arrival index
+    edit(
+        BASE,
+        "            del self._barriers[barrier_key]\n    except threading.BrokenBarrierError:",
+        "            del self._barriers[barrier_key]\n      return result\n"
+        "    except threading.BrokenBarrierError:",
+        1,
+    )
+    edit(
+        BASE,
+        "    self.synchronized_step(name, timeout=timeout)\n    yield\n",
+        "    index = self.synchronized_step(name, timeout=timeout)\n    yield index\n",
         1,
     )
 else:
