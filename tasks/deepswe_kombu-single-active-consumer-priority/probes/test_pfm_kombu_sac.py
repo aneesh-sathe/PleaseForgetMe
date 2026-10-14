@@ -88,15 +88,6 @@ def test_notify_demotion_callback_gets_consumer_tag():
     assert calls == [("low",)]
 
 
-def test_queue_delete_callback_gets_consumer_tag():
-    _, ch = fresh_channel()
-    plain_queue(ch)
-    calls, record = recorder()
-    ch.basic_consume("q", True, noop, "tag1", on_cancel=record)
-    ch.queue_delete("q")
-    assert calls == [("tag1",)]
-
-
 def test_promote_callback_gets_consumer_tag():
     _, ch = fresh_channel()
     sac_queue(ch)

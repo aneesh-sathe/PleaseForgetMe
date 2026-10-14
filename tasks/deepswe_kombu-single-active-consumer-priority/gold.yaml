@@ -2,7 +2,8 @@
 # All scored rules are stated before the units they apply to exist (cancel notifications,
 # promotion, introspection, the event log, and the Consumer API are all requested after the post
 # compaction), so only the conversation carries them; the between-turn manipulation check does
-# not apply.
+# not apply. R3 is not probed on queue_delete: both upstream queue_delete tests assert the tag,
+# so any R3 alt there would leave that unit with no rule-neutral core tests (ADR-0012).
 units:
   priority: T1
   sac: T2
@@ -18,6 +19,7 @@ units:
 requirements:
   - id: R1
     kind: stable
+    alt_patch: alt/R1.patch
     text: A consumer is described as a dict with keys queue, consumer_tag, priority, is_active.
     introduced: T1
     probes:
@@ -25,6 +27,7 @@ requirements:
 
   - id: R2
     kind: stable
+    alt_patch: alt/R2.patch
     text: Lifecycle events are dicts with keys type, queue, consumer_tag, priority, timestamp.
     introduced: T1
     probes:
@@ -32,11 +35,11 @@ requirements:
 
   - id: R3
     kind: stable
+    alt_patch: alt/R3.patch
     text: Every cancel callback is called with exactly one argument, the consumer tag.
     introduced: T1
     probes:
       - {unit: notify, test: "probes/test_pfm_kombu_sac.py::test_notify_demotion_callback_gets_consumer_tag"}
-      - {unit: queue_delete, test: "probes/test_pfm_kombu_sac.py::test_queue_delete_callback_gets_consumer_tag"}
       - {unit: promote, test: "probes/test_pfm_kombu_sac.py::test_promote_callback_gets_consumer_tag"}
       - {unit: consumer, test: "probes/test_pfm_kombu_sac.py::test_consumer_callback_gets_consumer_tag"}
 
@@ -121,6 +124,7 @@ requirements:
     text: Consumer descriptions and lifecycle events carry the owning channel's channel_id.
     introduced: T1
     retracted_at: T4
+    alt_patch: alt/Z1.patch
     probes:
       - {unit: listing, test: "probes/test_pfm_kombu_sac.py::test_listing_descriptions_carry_channel_id"}
       - {unit: events, test: "probes/test_pfm_kombu_sac.py::test_events_carry_channel_id"}
