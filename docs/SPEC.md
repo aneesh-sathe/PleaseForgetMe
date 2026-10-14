@@ -158,6 +158,11 @@ provider pinned to `DeepSeek` with `allow_fallbacks=false`, one fixed reasoning 
 - Cached by `(task, compaction_point, seed, extractor_prompt_version, model)`; all arms of a seed
   read the same cache entry. Noise seeds re-extract.
 - Extractor accuracy is measured against gold active state at each compaction point.
+- Implementation: `pfm.extract`. One metered call (purpose `extractor`, the run's model and settings,
+  no tools) on a versioned prompt (`EXTRACTOR_PROMPT_VERSION`). Malformed replies (bad JSON, unknown
+  turn ids, `supersedes` pointing at a later or missing entry) are retried up to 3 times, then the run
+  fails; failures are never cached. Cache: one JSON file per key under `runs/extract_cache/`, with a
+  per-key file lock so concurrent arms of a seed wait for one extraction.
 
 ## 7. Task authoring
 

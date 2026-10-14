@@ -9,11 +9,12 @@ from pfm.agent import model as model_mod
 from pfm.agent.model import (
     MeteredMiniModel,
     estimate_prompt_tokens,
+    extraction_completer,
     summarize,
     usage_from_response,
 )
 from pfm.config import RunConfig
-from pfm.llm import BudgetGuard, UsageLedger
+from pfm.llm import BudgetExceeded, BudgetGuard, UsageLedger
 
 
 def response(prompt: int = 1000, cached: int = 400, out: int = 50, cost: float | None = 0.01):
@@ -131,3 +132,31 @@ def test_summarize_uses_same_model_and_is_capped(
     assert text.startswith("SUMMARY")
     assert "[truncated:" in text
     assert m.ledger.by_purpose["summarizer"].calls == 1
+
+
+def test_extraction_completer_is_metered_and_sees_only_its_prompt(
+    cfg: RunConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: dict[str, Any] = {}
+
+    def fake_completion(**kwargs: Any) -> Any:
+        seen.update(kwargs)
+        return SimpleNamespace(model_dump=lambda: response())
+
+    monkeypatch.setattr(model_mod.litellm, "completion", fake_completion)
+    m = metered(cfg, FakeInner())
+    prompt = [{"role": "user", "content": "extract"}]
+    assert extraction_completer(m)(prompt).startswith("SUMMARY")
+    assert seen["messages"] == prompt
+    assert "tools" not in seen
+    assert seen["drop_params"] is True  # same model kwargs (provider pinning) as agent calls
+    assert m.ledger.by_purpose["extractor"].calls == 1
+
+
+def test_extraction_completer_respects_budget(
+    cfg: RunConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(model_mod.litellm, "completion", lambda **_: pytest.fail("called"))
+    m = metered(cfg, FakeInner(), per_run=0.0)
+    with pytest.raises(BudgetExceeded):
+        extraction_completer(m)([{"role": "user", "content": "extract"}])

@@ -60,7 +60,7 @@ provider pinned to DeepSeek. Upstream: scaleapi/SWE-Interact @ `b32f98c3`.
 
 ## Layout
 ```
-src/pfm/        schemas convert scoring validate llm config cli
+src/pfm/        schemas convert scoring validate llm config cli extract
 src/pfm/agent/  agent (scripted user) environment (Harbor transport) model (metering) policies harbor_agent
 tasks/<id>/     script.yaml gold.yaml gold.patch xprime/*.patch probes/   (authored, committed)
 tests/          unit tests (fake model, fake sandbox) + docker-marked integration tests
