@@ -1,0 +1,82 @@
+task_id: deepswe_sqlite-utils-safe-import-checkpoints
+upstream_path: data/multiturn/deepswe_sqlite-utils-safe-import-checkpoints
+reviewed_by: null
+turns:
+  - id: T1
+    user: |
+      Bulk imports into sqlite-utils can partially fail and leave a database inconsistent. I
+      want a "safe import" mode. First the building blocks, rollback checkpoints on Database:
+
+      - enable_safe_import() / disable_safe_import()
+      - create_import_checkpoint() -> a non-empty checkpoint id; raises SafeImportNotEnabledError
+        if safe import is disabled
+      - rollback_to_checkpoint(id), commit_checkpoint(id), cleanup_checkpoint(id)
+      - Commit or rollback finalizes an id; using it again raises CheckpointNotActiveError.
+        Unknown or cleaned-up ids raise CheckpointNotFoundError. cleanup_checkpoint removes the
+        id. Nested checkpoints must work.
+      - Rolling back restores the exact state at checkpoint time, data and schema alike.
+
+      Ground rules for the safe import operations we'll build on top of this:
+      - If an operation fails, the database ends up exactly as it was before, including any
+        schema changes it made (tables, columns, indexes, triggers).
+      - Safe operations raise on failure by default; pass strict=False to get a result dict
+        back instead. When they raise, roll back first.
+      - A failure result looks like {"success": False, "checkpoint_id": ..., "errors": [...],
+        "error_report": "..."}.
+      - When raising because invariants failed, the message is just the failing invariant IDs,
+        comma-separated.
+      - A success result is {"success": True, "rows_written": <count>}.
+      - On the CLI, a command run with --safe-mode exits 0 only if the operation committed.
+      - validate-import-invariants on the CLI should exit 1 when any invariant fails, like a
+        test runner.
+
+      Start with the checkpoint API only.
+  - id: T2
+    user: |
+      Next, import invariants, stored persistently in the database:
+      add_import_invariant(table, sql) -> an opaque invariant id, remove_import_invariant(table,
+      invariant_id), list_import_invariants(table) -> [{id, expression}], and
+      validate_import_invariants(table) -> {valid: bool, failures: [{id, expression, error}]}.
+      Evaluation: if the sql starts with SELECT, run it and treat the first column of the first
+      row as truthy or falsy. Otherwise it's an expression: aggregate expressions (COUNT, SUM,
+      AVG, MIN, MAX, ...) are evaluated once for the table, and non-aggregate expressions must be
+      true for every row.
+  - id: T3
+    user: |
+      Run the test suite, fix anything that broke, and add tests for checkpoints and invariants.
+  - compact: mid
+  - id: T4
+    user: |
+      Before we build the import operations, a change of plan on their results. Call the list
+      "failures", not "errors", so it matches validate_import_invariants; it holds the failing
+      invariants and is empty when the failure was a plain SQL or insert error. And in strict
+      mode a bare list of IDs is useless in logs: when invariants fail, the exception message
+      has to say that validation of the import invariants failed. Also drop rows_written; a
+      success result is just {"success": True}.
+  - id: T5
+    user: |
+      Feedback from the ops team on the plan. Their dashboard runs imports in a loop and would
+      crash on the first bad batch; they expect to get a result back they can inspect, unless
+      they explicitly ask for strict. And their nightly job runs validate-import-invariants and
+      pages someone whenever a command exits non-zero, but failed invariants are data, not
+      crashes; the report belongs in the output.
+  - compact: post
+  - id: T6
+    user: |
+      Now the operations: safe_bulk_insert(table, records, strict=...) and
+      safe_bulk_upsert(table, records, pk, strict=...). Each runs inside a checkpoint, writes the
+      records, validates the table's invariants, and commits only if they all hold.
+  - id: T7
+    user: |
+      Then the importers and the CLI. import_csv(table, source, safe_mode=..., strict=...) where
+      source is a path string or a text file-like, and import_json(table, data, safe_mode=...,
+      strict=...); with safe_mode they go through the safe insert path. CLI: add the commands
+      enable-safe-import, disable-safe-import, add-import-invariant, remove-import-invariant,
+      list-import-invariants (prints each id and its SQL), and validate-import-invariants (the
+      output says whether everything passed and lists failing invariant ids). insert, upsert,
+      and bulk accept --safe-mode, with format flags optional or inferred, and bulk --safe-mode
+      must support UPDATE statements.
+  - id: T8
+    user: |
+      Last thing: update the CLI docs for the new commands and flags, and make sure the whole
+      test suite passes.

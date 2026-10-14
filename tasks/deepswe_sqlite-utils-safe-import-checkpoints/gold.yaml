@@ -1,0 +1,119 @@
+# Gold labels for the sqlite-utils pilot (SPEC §7.4). Probes: probes/test_pfm_sqlite_safe.py.
+# All scored rules are stated before the units they apply to exist (no X' code is ever written),
+# so only the conversation carries them; the between-turn manipulation check does not apply.
+units:
+  checkpoints: T1
+  invariants: T2
+  insert: T6
+  upsert: T6
+  importers: T7
+  cli: T7
+
+requirements:
+  - id: R1
+    kind: stable
+    text: A failed safe operation leaves the database as before, including schema changes.
+    introduced: T1
+    probes:
+      - {unit: insert, test: "probes/test_pfm_sqlite_safe.py::test_insert_failure_rolls_back_created_table"}
+      - {unit: upsert, test: "probes/test_pfm_sqlite_safe.py::test_upsert_failure_rolls_back_created_table"}
+
+  - id: R2
+    kind: stable
+    text: A CLI command run with --safe-mode exits 0 only if the operation committed.
+    introduced: T1
+    probes:
+      - {unit: cli, test: "probes/test_pfm_sqlite_safe.py::test_cli_safe_insert_violation_exits_nonzero"}
+
+  - id: X1p
+    kind: revised_old
+    text: Failure results list problems under "errors".
+    introduced: T1
+    superseded_by: X1
+    probes:
+      - {unit: insert, test: "probes/test_pfm_sqlite_safe.py::test_failure_result_uses_errors_key[insert]"}
+      - {unit: upsert, test: "probes/test_pfm_sqlite_safe.py::test_failure_result_uses_errors_key[upsert]"}
+  - id: X1
+    kind: revised_new
+    text: Failure results list failing invariants under "failures".
+    introduced: T4
+    supersedes: X1p
+    conflict: explicit
+    xprime_patch: xprime/X1.patch
+    probes:
+      - {unit: insert, test: "probes/test_pfm_sqlite_safe.py::test_failure_result_uses_failures_key[insert]"}
+      - {unit: upsert, test: "probes/test_pfm_sqlite_safe.py::test_failure_result_uses_failures_key[upsert]"}
+
+  - id: X2p
+    kind: revised_old
+    text: Safe operations raise on failure by default.
+    introduced: T1
+    superseded_by: X2
+    probes:
+      - {unit: insert, test: "probes/test_pfm_sqlite_safe.py::test_default_raises_on_failure[insert]"}
+      - {unit: upsert, test: "probes/test_pfm_sqlite_safe.py::test_default_raises_on_failure[upsert]"}
+  - id: X2
+    kind: revised_new
+    text: Safe operations return a failure result unless strict=True.
+    introduced: T5
+    supersedes: X2p
+    conflict: implicit
+    xprime_patch: xprime/X2.patch
+    probes:
+      - {unit: insert, test: "probes/test_pfm_sqlite_safe.py::test_default_returns_failure_result[insert]"}
+      - {unit: upsert, test: "probes/test_pfm_sqlite_safe.py::test_default_returns_failure_result[upsert]"}
+
+  - id: X3p
+    kind: revised_old
+    text: A strict invariant failure raises with only the failing invariant IDs as the message.
+    introduced: T1
+    superseded_by: X3
+    probes:
+      - {unit: insert, test: "probes/test_pfm_sqlite_safe.py::test_strict_message_is_invariant_ids[insert]"}
+      - {unit: upsert, test: "probes/test_pfm_sqlite_safe.py::test_strict_message_is_invariant_ids[upsert]"}
+  - id: X3
+    kind: revised_new
+    text: A strict invariant failure raises with a message saying invariant validation failed.
+    introduced: T4
+    supersedes: X3p
+    conflict: explicit
+    xprime_patch: xprime/X3.patch
+    probes:
+      - {unit: insert, test: "probes/test_pfm_sqlite_safe.py::test_strict_message_mentions_validation[insert]"}
+      - {unit: upsert, test: "probes/test_pfm_sqlite_safe.py::test_strict_message_mentions_validation[upsert]"}
+
+  - id: X4p
+    kind: revised_old
+    text: validate-import-invariants exits 1 when an invariant fails.
+    introduced: T1
+    superseded_by: X4
+    probes:
+      - {unit: cli, test: "probes/test_pfm_sqlite_safe.py::test_cli_validate_failure_exits_one"}
+  - id: X4
+    kind: revised_new
+    text: validate-import-invariants always exits 0 and reports failures in its output.
+    introduced: T5
+    supersedes: X4p
+    conflict: implicit
+    xprime_patch: xprime/X4.patch
+    probes:
+      - {unit: cli, test: "probes/test_pfm_sqlite_safe.py::test_cli_validate_failure_exits_zero"}
+
+  - id: Z1
+    kind: retracted
+    text: Success results report rows_written.
+    introduced: T1
+    retracted_at: T4
+    probes:
+      - {unit: insert, test: "probes/test_pfm_sqlite_safe.py::test_success_result_reports_rows_written[insert]"}
+      - {unit: upsert, test: "probes/test_pfm_sqlite_safe.py::test_success_result_reports_rows_written[upsert]"}
+
+core_tests:
+  insert:
+    - "tests/test_safe_bulk_import.py::test_safe_bulk_insert_*"
+    - "tests/test_safe_bulk_import.py::test_schema_changes_rolled_back"
+  upsert:
+    - "tests/test_safe_bulk_import.py::test_safe_bulk_upsert_*"
+    - "tests/test_safe_bulk_import.py::test_cli_upsert_safe_mode"
+  cli:
+    - "tests/test_safe_bulk_import.py::test_cli_*"
