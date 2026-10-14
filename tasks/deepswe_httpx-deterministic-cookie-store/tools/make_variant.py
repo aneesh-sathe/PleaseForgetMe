@@ -52,5 +52,77 @@ elif variant == "X4":  # Secure cookies also go over plain http to localhost
         '            if cookie.secure and scheme != "https" and host != "localhost":\n',
         1,
     )
+elif variant == "R1":  # alt: cookie prefixes are not enforced when storing
+    edit(
+        STORE,
+        '        if name.startswith("__Secure-"):\n'
+        '            if scheme != "https" or not secure:\n'
+        "                return\n"
+        '        if name.startswith("__Host-"):\n'
+        '            if scheme != "https" or not secure:\n'
+        "                return\n"
+        '            if cookie_path != "/":\n'
+        "                return\n"
+        "            if domain_present:\n"
+        "                return\n"
+        "            cookie_domain = host\n"
+        "            host_only = True\n\n",
+        "",
+        1,
+    )
+elif variant == "R2":  # alt: domainless cookies are domain-matched like any other (sent nowhere)
+    edit(
+        STORE,
+        '            if cookie.domain == "":\n                pass\n            elif cookie.host_only:\n',
+        "            if cookie.host_only:\n",
+        1,
+    )
+elif variant == "R3":  # alt: an unparseable Expires drops the cookie
+    edit(
+        STORE,
+        "                expires = _parse_http_date(v_s)\n",
+        "                expires = _parse_http_date(v_s)\n"
+        "                if expires is None:\n"
+        "                    return\n",
+        1,
+    )
+elif variant == "Z1":  # alt: extract_cookies returns the names of the cookies it stored
+    edit(
+        STORE,
+        '    def extract_cookies(self, response: "Response") -> None:\n'
+        "        if response.request is None:\n"
+        "            return\n",
+        '    def extract_cookies(self, response: "Response") -> list[str]:\n'
+        "        if response.request is None:\n"
+        "            return []\n"
+        "        stored: list[str] = []\n",
+        1,
+    )
+    edit(
+        STORE,
+        "            for cookie_str in _split_combined_set_cookie(value):\n"
+        "                self._store_set_cookie(\n"
+        "                    cookie_str=cookie_str,\n"
+        "                    host=host,\n"
+        "                    scheme=scheme,\n"
+        "                    default_path=default_path,\n"
+        "                    now=now,\n"
+        "                )\n"
+        "        self._enforce_limits()\n",
+        "            for cookie_str in _split_combined_set_cookie(value):\n"
+        "                counter = self._creation_counter\n"
+        "                self._store_set_cookie(\n"
+        "                    cookie_str=cookie_str,\n"
+        "                    host=host,\n"
+        "                    scheme=scheme,\n"
+        "                    default_path=default_path,\n"
+        "                    now=now,\n"
+        "                )\n"
+        "                if self._creation_counter != counter:\n"
+        "                    stored.append(self._cookies[-1].name)\n"
+        "        self._enforce_limits()\n"
+        "        return stored\n",
+        1,
+    )
 else:
     raise SystemExit(f"unknown variant {variant}")

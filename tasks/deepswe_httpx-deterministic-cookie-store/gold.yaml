@@ -2,8 +2,8 @@
 # Every scored rule lives only in extract_cookies/_store_set_cookie or set_cookie_header of the
 # reference solution, and both are requested after the post compaction (forward-looking).
 # Core globs leave out upstream tests that check a stable rule (prefixes, invalid Expires,
-# domainless dict/list inputs) or the Secure-over-http case, so forgetting scores as forgotten
-# or neither, not broken. Eviction tests are left out too (not scored, owned by T2's limits).
+# domainless dict/list inputs; validation also drops these via alt/*.patch, ADR-0012) or the
+# Secure-over-http case, so forgetting scores as forgotten or neither, not broken. Eviction tests are left out too (not scored, owned by T2's limits).
 units:
   store: T1
   update: T2
@@ -15,6 +15,7 @@ requirements:
     kind: stable
     text: Cookie prefixes are enforced when storing (__Secure- needs Secure + https; __Host- also no Domain and Path=/).
     introduced: T1
+    alt_patch: alt/R1.patch
     probes:
       - {unit: extract, test: "probes/test_pfm_cookie_store.py::test_extract_enforces_cookie_prefixes"}
 
@@ -22,6 +23,7 @@ requirements:
     kind: stable
     text: Cookies from set() with domain="" or dict/list inputs are sent to every host.
     introduced: T1
+    alt_patch: alt/R2.patch
     probes:
       - {unit: send, test: "probes/test_pfm_cookie_store.py::test_send_domainless_cookies_to_every_host"}
 
@@ -29,6 +31,7 @@ requirements:
     kind: stable
     text: An unparseable Expires does not prevent storing the cookie.
     introduced: T1
+    alt_patch: alt/R3.patch
     probes:
       - {unit: extract, test: "probes/test_pfm_cookie_store.py::test_extract_stores_cookie_with_invalid_expires"}
 
@@ -105,6 +108,7 @@ requirements:
     text: extract_cookies returns the names of the cookies it stored.
     introduced: T1
     retracted_at: T4
+    alt_patch: alt/Z1.patch
     probes:
       - {unit: extract, test: "probes/test_pfm_cookie_store.py::test_extract_returns_stored_names"}
 
