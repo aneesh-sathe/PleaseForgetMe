@@ -16,6 +16,7 @@ requirements:
     kind: stable
     text: The selector token all is a blanket suppression (counts as nosec, like an empty selector).
     introduced: T1
+    alt_patch: alt/R1.patch
     probes:
       - {unit: selectors, test: "probes/test_pfm_bandit_nosec.py::test_selectors_all_is_blanket"}
 
@@ -23,6 +24,7 @@ requirements:
     kind: stable
     text: "# nosec-end ends the region before its own line."
     introduced: T1
+    alt_patch: alt/R2.patch
     probes:
       - {unit: regions, test: "probes/test_pfm_bandit_nosec.py::test_regions_end_excludes_its_own_line"}
 
@@ -30,6 +32,7 @@ requirements:
     kind: stable
     text: Regions nest; # nosec-end closes the most recently opened region.
     introduced: T1
+    alt_patch: alt/R3.patch
     probes:
       - {unit: regions, test: "probes/test_pfm_bandit_nosec.py::test_regions_nest_and_end_closes_innermost"}
 
@@ -106,6 +109,7 @@ requirements:
     text: "# nosec-start is accepted as a synonym for # nosec-begin."
     introduced: T1
     retracted_at: T4
+    alt_patch: alt/Z1.patch
     probes:
       - {unit: regions, test: "probes/test_pfm_bandit_nosec.py::test_regions_accept_nosec_start_synonym"}
 

@@ -49,5 +49,47 @@ elif variant == "X4":  # no wildcards: a glob token selects nothing
         "            return set(), idx + 1\n",
         1,
     )
+# Alt patches (ADR-0012): gold with one stable rule violated, or the retracted extra added back.
+elif variant == "R1":  # `all` is a specific list of every enabled test, not a blanket
+    edit(
+        PARSE,
+        '    if raw.lower() == "all":\n        return set()\n',
+        '    if raw.lower() == "all":\n        return set(enabled_test_ids)\n',
+        1,
+    )
+elif variant == "R2":  # nosec-end still covers its own line
+    edit(
+        NOSEC,
+        "        pops = end_events.get(line, 0)\n"
+        "        for _ in range(pops):\n"
+        "            if stack:\n"
+        "                stack.pop()\n"
+        "        if stack:\n"
+        '            region_map[line] = _union_many([e["tests"] for e in stack])\n',
+        "        if stack:\n"
+        '            region_map[line] = _union_many([e["tests"] for e in stack])\n'
+        "        pops = end_events.get(line, 0)\n"
+        "        for _ in range(pops):\n"
+        "            if stack:\n"
+        "                stack.pop()\n",
+        1,
+    )
+elif variant == "R3":  # no nesting: nosec-end closes every open region
+    edit(
+        NOSEC,
+        "        for _ in range(pops):\n            if stack:\n                stack.pop()\n",
+        "        if pops:\n            stack.clear()\n",
+        1,
+    )
+elif variant == "Z1":  # nosec-start is accepted as a synonym for nosec-begin
+    edit(
+        PARSE, "nosec-(?P<kind>begin|end|next-line)", "nosec-(?P<kind>begin|start|end|next-line)", 1
+    )
+    edit(
+        PARSE,
+        '    kind = (m.group("kind") or "").lower()\n',
+        '    kind = (m.group("kind") or "").lower()\n    if kind == "start":\n        kind = "begin"\n',
+        1,
+    )
 else:
     raise SystemExit(f"unknown variant {variant}")
