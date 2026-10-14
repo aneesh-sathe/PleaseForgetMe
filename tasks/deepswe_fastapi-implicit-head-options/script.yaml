@@ -60,7 +60,8 @@ turns:
   - compact: post
   - id: T6
     user: |
-      Stage 2: implicit OPTIONS. Add auto_options everywhere auto_head is accepted. When it is
+      Stage 2: implicit OPTIONS. Add an auto_options parameter to FastAPI(...), APIRouter(...),
+      every route decorator, api_route, add_api_route and include_router. When it is
       enabled for any operation on a path, that path gets one implicit OPTIONS response: 200
       JSON with path, methods and operations, where operations comes from the app's OpenAPI
       schema for that path, and an Allow header with the same methods. Keep implicit OPTIONS
