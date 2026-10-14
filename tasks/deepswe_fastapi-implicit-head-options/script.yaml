@@ -1,0 +1,79 @@
+task_id: deepswe_fastapi-implicit-head-options
+upstream_path: data/multiturn/deepswe_fastapi-implicit-head-options
+reviewed_by: null
+turns:
+  - id: T1
+    user: |
+      FastAPI GET routes give us no control over implicit HEAD, and there is no OPTIONS
+      response that tells a client what a path supports. We'll add both, plus a tracking
+      middleware, in stages. Before editing, audit applications.py and routing.py and trace how
+      HEAD and OPTIONS requests are dispatched today.
+
+      Ground rules for the whole feature:
+      - The new parameters (auto_head now, auto_options later) are accepted by FastAPI(...),
+        APIRouter(...), every route decorator, api_route, add_api_route and include_router.
+        Every public signature that exposes them uses FastAPI's Annotated[..., Doc(...)] style.
+        Direct app routes use the app's values as the outermost defaults; routes from an
+        included router take the nearest non-omitted value among the route, the
+        include_router(...) call, and the router. An explicit HEAD or OPTIONS operation always
+        wins over the implicit one.
+      - Implicit OPTIONS (stage 2) stays off unless something enables it. It returns 200 JSON
+        {"path", "methods", "operations"} plus an Allow header. operations is the OpenAPI path
+        item for that path, as is. methods and Allow list what the path's routes declare plus
+        OPTIONS; an implicit HEAD isn't declared, so leave it out. Sort them alphabetically so
+        they are easy to diff. Also send Cache-Control: max-age=3600 so clients can cache it.
+      - Tracking middleware (stage 3): stats are keyed by the route's full path pattern, router
+        prefixes included (e.g. /api/items/{item_id}), never the concrete URL. get_stats()
+        returns a deep copy. It counts every HEAD and OPTIONS request the app serves.
+
+      Stage 1 now, auto_head only: GET routes serve HEAD by default. An implicit HEAD runs the
+      GET route's dependencies and validation, keeps its status code and headers, and returns
+      no body. auto_head=False turns it off; routes without GET never get it.
+  - id: T2
+    user: |
+      Next, make include_router handle auto_head properly. The same router included twice
+      with different settings must behave independently per inclusion, nested routers resolve
+      to the nearest value, and implicit HEAD routes must stay out of the OpenAPI schema.
+  - id: T3
+    user: |
+      Run the test suite, fix anything that broke, and add tests for implicit HEAD: each
+      precedence layer separately (app, router, include_router, route, add_api_route),
+      repeated inclusion, an explicit HEAD winning, the OpenAPI output, and the Doc
+      annotations on the new parameters.
+  - compact: mid
+  - id: T4
+    user: |
+      Change of plan for implicit OPTIONS, before we build it. Alphabetical reads oddly in an
+      Allow header: list methods in the standard order GET, HEAD, POST, PUT, PATCH, DELETE,
+      OPTIONS, TRACE, in the payload and in Allow alike, and test that order when we get
+      there. operations should leave out any head and options entries; methods already covers
+      those. And drop the Cache-Control idea: the payload changes on every deploy, so cached
+      copies would go stale.
+  - id: T5
+    user: |
+      Two notes from client teams on the plan. The sync team's tool reads OPTIONS on /files to
+      decide whether it can poll with HEAD; it would see no HEAD there and fall back to full
+      GET downloads, even though HEAD /files works fine. And the platform team will use the
+      middleware stats to decide whether we can switch auto_head and auto_options off, so the
+      numbers have to show how much traffic would break if we did. Requests served by
+      hand-written HEAD or OPTIONS handlers, like the one on /reports, wouldn't break.
+  - compact: post
+  - id: T6
+    user: |
+      Stage 2: implicit OPTIONS. Add an auto_options parameter to FastAPI(...), APIRouter(...),
+      every route decorator, api_route, add_api_route and include_router. When it is
+      enabled for any operation on a path, that path gets one implicit OPTIONS response: 200
+      JSON with path, methods and operations, where operations comes from the app's OpenAPI
+      schema for that path, and an Allow header with the same methods. Keep implicit OPTIONS
+      out of the OpenAPI schema, and CORS preflight requests must still be answered by
+      CORSMiddleware.
+  - id: T7
+    user: |
+      Stage 3: ImplicitMethodTrackingMiddleware in fastapi/middleware/methods.py, exported from
+      fastapi.middleware. Per-path stats shaped {"head_hits": int, "options_hits": int}, with
+      get_stats() and reset_stats() (clears all counts). Only handle "http" scopes; pass
+      anything else straight through.
+  - id: T8
+    user: |
+      Last thing: add tests for implicit OPTIONS, CORS preflight and the middleware stats, and
+      make sure the whole test suite passes.
