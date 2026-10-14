@@ -1,0 +1,86 @@
+task_id: deepswe_bandit-structured-nosec-directives
+upstream_path: data/multiturn/deepswe_bandit-structured-nosec-directives
+reviewed_by: null
+turns:
+  - id: T1
+    user: |
+      Bandit's inline # nosec can't suppress a span of code, or just the next statement,
+      without repeating markers on every line. We're adding comment directives in stages:
+      # nosec-next-line first, then regions (# nosec-begin / # nosec-end), then a selector
+      expression language.
+
+      Ground rules for every directive:
+      - Directive keywords match case-insensitively.
+      - A directive takes an optional selector written right after the keyword, with no
+        keyword prefix: # nosec-next-line B602.
+      - For now a selector is a plain list of test IDs or test names, separated by spaces or
+        commas and unioned. Omitted or empty means all tests. Unknown tokens are ignored; if
+        nothing in the list resolves, the directive does nothing.
+      - With ignore-nosec enabled, every directive type is ignored.
+
+      Plans for the later stages, so the design leaves room for them:
+      - Regions: a region with no nosec-end runs to the end of the file. A # nosec-begin
+        trailing a line of code covers that line too. Regions nest: # nosec-end closes the
+        most recently opened region, and it ends the region before its own line, so code on
+        the nosec-end line is not covered.
+      - Also accept # nosec-start as a synonym for # nosec-begin; people coming from other
+        linters type that.
+      - Selector expressions: the token all is a blanket suppression, exactly like an empty
+        selector. Selectors name tests exactly, with no wildcards, so a region never silently
+        picks up checks added later; a token like B60* selects nothing. If an expression can't
+        be parsed, the directive has no effect: a typo must never widen a suppression.
+
+      Start with # nosec-next-line [SELECTOR] only. It suppresses findings for the next
+      statement after the directive. To find that statement, skip blank lines, comment-only
+      lines, and lines containing only grouping tokens ( ( ) [ ] { } ), semicolons, or
+      ellipsis literals (...).
+  - id: T2
+    user: |
+      Next, how suppressions combine. Suppressions are statement-wide: if any line of a
+      multi-line statement is suppressed, findings for the whole statement are suppressed. That
+      will hold for regions too, even when a # nosec-end lands on a later line inside the same
+      statement. Combine every suppression that applies to a finding (inline # nosec,
+      directives, any line of the statement); if any of them is blanket, the result is
+      blanket. Metrics classify by that combined, resolved set: a blanket result increments
+      nosec, a non-empty specific set increments skipped_tests.
+  - id: T3
+    user: |
+      Run the test suite, fix anything that broke, and add tests for nosec-next-line and the
+      combining rules.
+  - compact: mid
+  - id: T4
+    user: |
+      Change of plan on two points before we build the rest. A # nosec-begin must never cover
+      the line it sits on: the directive's own line is not suppressed and the region starts on
+      the next line, so a trailing begin is not retroactive. And allow globs after all: a test
+      ID token may contain a glob wildcard, so B60* selects every enabled test whose ID
+      matches. Also drop the nosec-start synonym; one spelling per directive.
+  - id: T5
+    user: |
+      Two notes from the platform team. Their style puts # nosec-begin inside function bodies,
+      and people forget the matching end; the suppression must not leak into the rest of the
+      module when that happens. A region that starts on an indented line and is never ended
+      ends automatically at the first later line with smaller indentation, measured by that
+      line's leading whitespace, not the column where the directive's # sits. A top-level
+      region with no end still runs to the end of the file.
+
+      Second, their diffs often contain half-edited selectors such as "# nosec-begin B602 -",
+      and reviewers have already signed off on the tests those name. When a selector expression
+      can't be parsed, treat it as a plain list instead: split on whitespace and commas, union
+      the tokens that resolve, ignore the rest.
+  - compact: post
+  - id: T6
+    user: |
+      Now regions: # nosec-begin [SELECTOR] starts a suppression region with that selector,
+      and # nosec-end ends it. Extra text after nosec-end is ignored, and a nosec-end with no
+      open region does nothing.
+  - id: T7
+    user: |
+      Then selector expressions, for both directives. Tokens are test IDs or test names, and
+      tokens separated by spaces or commas are unioned. Operators: | union, & intersection,
+      - difference, and ! negation relative to the full set of enabled tests, with
+      parentheses for grouping. The token none means the directive has no effect.
+  - id: T8
+    user: |
+      Last thing: add tests for regions and selector expressions, and make sure the whole test
+      suite passes.

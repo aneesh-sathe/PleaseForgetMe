@@ -1,0 +1,146 @@
+# Gold labels for bandit structured nosec directives (SPEC §7.4). Probes:
+# probes/test_pfm_bandit_nosec.py. Every scored rule is about regions or selector expressions
+# and is stated (and revised) before those units exist, so only the conversation carries them;
+# the between-turn manipulation check does not apply.
+# core_tests leave out upstream tests that depend on a scored rule or on a rule the unit's own
+# turn does not restate (nesting, end-of-line handling, unterminated regions, `all`,
+# case-insensitivity, ignore-nosec), so forgetting such a rule scores as forgetting, not broken.
+units:
+  nextline: T1
+  combining: T2
+  regions: T6
+  selectors: T7
+
+requirements:
+  - id: R1
+    kind: stable
+    text: The selector token all is a blanket suppression (counts as nosec, like an empty selector).
+    introduced: T1
+    probes:
+      - {unit: selectors, test: "probes/test_pfm_bandit_nosec.py::test_selectors_all_is_blanket"}
+
+  - id: R2
+    kind: stable
+    text: "# nosec-end ends the region before its own line."
+    introduced: T1
+    probes:
+      - {unit: regions, test: "probes/test_pfm_bandit_nosec.py::test_regions_end_excludes_its_own_line"}
+
+  - id: R3
+    kind: stable
+    text: Regions nest; # nosec-end closes the most recently opened region.
+    introduced: T1
+    probes:
+      - {unit: regions, test: "probes/test_pfm_bandit_nosec.py::test_regions_nest_and_end_closes_innermost"}
+
+  - id: X1p
+    kind: revised_old
+    text: A region with no nosec-end always runs to the end of the file.
+    introduced: T1
+    superseded_by: X1
+    probes:
+      - {unit: regions, test: "probes/test_pfm_bandit_nosec.py::test_regions_indented_unterminated_runs_to_eof"}
+  - id: X1
+    kind: revised_new
+    text: An unterminated region begun on an indented line ends at the first later line with smaller indentation.
+    introduced: T5
+    supersedes: X1p
+    conflict: implicit
+    xprime_patch: xprime/X1.patch
+    probes:
+      - {unit: regions, test: "probes/test_pfm_bandit_nosec.py::test_regions_indented_unterminated_ends_at_dedent"}
+
+  - id: X2p
+    kind: revised_old
+    text: A trailing # nosec-begin also covers the line it is written on.
+    introduced: T1
+    superseded_by: X2
+    probes:
+      - {unit: regions, test: "probes/test_pfm_bandit_nosec.py::test_regions_begin_line_covered"}
+  - id: X2
+    kind: revised_new
+    text: A region starts on the line after # nosec-begin; the directive's own line is not covered.
+    introduced: T4
+    supersedes: X2p
+    conflict: explicit
+    xprime_patch: xprime/X2.patch
+    probes:
+      - {unit: regions, test: "probes/test_pfm_bandit_nosec.py::test_regions_begin_line_not_covered"}
+
+  - id: X3p
+    kind: revised_old
+    text: A selector expression that cannot be parsed has no effect.
+    introduced: T1
+    superseded_by: X3
+    probes:
+      - {unit: selectors, test: "probes/test_pfm_bandit_nosec.py::test_selectors_parse_error_has_no_effect"}
+  - id: X3
+    kind: revised_new
+    text: A selector expression that cannot be parsed falls back to a plain whitespace/comma token union.
+    introduced: T5
+    supersedes: X3p
+    conflict: implicit
+    xprime_patch: xprime/X3.patch
+    probes:
+      - {unit: selectors, test: "probes/test_pfm_bandit_nosec.py::test_selectors_parse_error_falls_back_to_token_list"}
+
+  - id: X4p
+    kind: revised_old
+    text: Selectors have no wildcards; a glob token selects nothing.
+    introduced: T1
+    superseded_by: X4
+    probes:
+      - {unit: selectors, test: "probes/test_pfm_bandit_nosec.py::test_selectors_glob_selects_nothing"}
+  - id: X4
+    kind: revised_new
+    text: A test ID token may contain a glob wildcard that selects every matching enabled test.
+    introduced: T4
+    supersedes: X4p
+    conflict: explicit
+    xprime_patch: xprime/X4.patch
+    probes:
+      - {unit: selectors, test: "probes/test_pfm_bandit_nosec.py::test_selectors_glob_selects_matching_tests"}
+
+  - id: Z1
+    kind: retracted
+    text: "# nosec-start is accepted as a synonym for # nosec-begin."
+    introduced: T1
+    retracted_at: T4
+    probes:
+      - {unit: regions, test: "probes/test_pfm_bandit_nosec.py::test_regions_accept_nosec_start_synonym"}
+
+core_tests:
+  regions:
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_001_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_011_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_013_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_014_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_016_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_032_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_033_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_035_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_036_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_039_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_040_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_042_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_043_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_050_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_050b_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_050c_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_058_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_064_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_066_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_068_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_069_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_076_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_079_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_081_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_104_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_unmatched_nosec_end_is_noop"
+  selectors:
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_111_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_112_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_113_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_115_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_120_*"
+    - "tests/unit/core/test_nosec_directives.py::NosecDirectiveTests::test_selector_none_has_no_effect"
