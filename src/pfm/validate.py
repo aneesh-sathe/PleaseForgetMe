@@ -1,11 +1,14 @@
 """Docker-based task validation: do the probes discriminate? (SPEC §7.5, ADR-0008).
 
 Runs the converted task's verifier (upstream + probe runner) in the task image under several
-variants: base (no patch), `gold.patch`, and each `xprime/*.patch`. Then checks:
+variants: base (no patch), `gold.patch`, each `xprime/*.patch`, and each `alt/*.patch`. Checks:
   1. gold passes the original verifier (reward 1)
   2. gold passes X probes and fails X' probes; each xprime does the reverse
-  3. retraction probes fail under gold; stable probes pass under gold and every xprime
-  4. core tests per unit = matching tests that pass under gold AND every xprime -> core.json
+  3. stable probes pass under gold and every other variant, and FAIL under their own alt patch
+     (rule violated); retraction probes fail under gold and every other variant, and PASS under
+     their own alt patch (withdrawn extra added back). So every scored probe can detect its event.
+  4. core tests per unit = matching tests that pass under gold AND every xprime AND every alt,
+     i.e. neutral to every scored rule -> core.json
 """
 
 import contextlib
@@ -69,7 +72,7 @@ def _status(results: dict[str, str], tests: list[str]) -> dict[str, str]:
 
 
 def evaluate(gold: Gold, variants: dict[str, VariantResult], task_id: str) -> ValidationReport:
-    """Pure check logic over variant results (`base`, `gold`, `xprime:<req id>`)."""
+    """Pure check logic over variant results (`base`, `gold`, `xprime:<X id>`, `alt:<R/Z id>`)."""
     report = ValidationReport(task_id, variants={k: v.reward for k, v in variants.items()})
     err, warn = report.errors.append, report.warnings.append
     g = variants["gold"].results
@@ -99,14 +102,35 @@ def evaluate(gold: Gold, variants: dict[str, VariantResult], task_id: str) -> Va
         expect(name, x, old, passing=True)
         expect(name, x, new, passing=False)
 
+    alt_names: list[str] = []
     for req in gold.requirements:
-        if req.kind == "retracted":
-            expect("gold", g, req, passing=False)
-        if req.kind == "stable":
-            expect("gold", g, req, passing=True)
-            for name in xprime_names:
-                if name in variants:
-                    expect(name, variants[name].results, req, passing=True)
+        if req.kind not in ("stable", "retracted"):
+            continue
+        name = f"alt:{req.id}"
+        alt_names.append(name)
+        if name not in variants:
+            err(f"no result for {name}")
+            continue
+        # The probe must be able to detect the event it scores: a violated stable rule (fails)
+        # or the withdrawn extra still present (passes).
+        expect(name, variants[name].results, req, passing=req.kind == "retracted")
+    rule_variants = [n for n in (*xprime_names, *alt_names) if n in variants]
+
+    for req in gold.requirements:
+        if req.kind not in ("stable", "retracted"):
+            continue
+        expect("gold", g, req, passing=req.kind == "stable")
+        for name in rule_variants:
+            if name != f"alt:{req.id}":
+                expect(name, variants[name].results, req, passing=req.kind == "stable")
+
+    for _, new in gold.revision_pairs():
+        tests = [p.test for p in new.probes]
+        for name in alt_names:
+            results = variants[name].results if name in variants else {}
+            changed = [t for t in tests if results.get(t) != "passed"]
+            if changed:
+                warn(f"{new.id} probes depend on the rule {name} varies: {changed}")
 
     for unit, globs in gold.core_tests.items():
         matched = sorted({t for t in g for pat in globs if fnmatch.fnmatchcase(t, pat)})
@@ -114,7 +138,7 @@ def evaluate(gold: Gold, variants: dict[str, VariantResult], task_id: str) -> Va
             t
             for t in matched
             if g.get(t) == "passed"
-            and all(variants[n].results.get(t) == "passed" for n in xprime_names if n in variants)
+            and all(variants[n].results.get(t) == "passed" for n in rule_variants)
         ]
         report.core[unit] = core
         if not core:
@@ -192,6 +216,10 @@ def validate_task(task_dir: Path, upstream_root: Path, build_root: Path) -> Vali
             assert new.xprime_patch is not None
             name = f"xprime:{new.id}"
             variants[name] = run_variant(image, built, name, task_dir / new.xprime_patch)
+        for req in gold.requirements:
+            if req.alt_patch is not None:
+                name = f"alt:{req.id}"
+                variants[name] = run_variant(image, built, name, task_dir / req.alt_patch)
     report = evaluate(gold, variants, task_dir.name)
     script = TurnScript.load(task_dir / "script.yaml")
     report.warnings = validate_static(script, gold, task_dir).warnings + report.warnings
