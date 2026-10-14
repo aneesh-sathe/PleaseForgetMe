@@ -48,7 +48,7 @@ uv run pfm score <trial_dir> --task-id <task_id>        # label events -> runs/e
 ## Status (update when a phase gate passes)
 P1 infra done (#1-#9), agent now stock mini-swe-agent (ADR-0011): schemas, conversion, ledger/budget,
 `full` + `summary` arms, probes, scoring, `validate-task`, $0 Harbor end-to-end test. Pilot tasks:
-tomlkit reviewed (#10); httpx-json validated, awaiting review (#11); sqlite-utils next (#12).
+tomlkit reviewed (#10); httpx-json (#11) and sqlite-utils (#12) validated, awaiting review.
 Then the paid smoke run (#13) and the pilot (#14).
 
 ## Stack (pinned in `pyproject.toml` / `uv.lock`)

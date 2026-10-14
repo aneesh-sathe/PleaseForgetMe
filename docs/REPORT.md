@@ -67,7 +67,7 @@ tests check which version of each requirement the final code follows.
 
 - **Phase:** P1 (pilot infrastructure), due 2026-10-21 (week-2 gate).
 - The experiment pipeline works end to end on a laptop (Apple Silicon, local Docker).
-- The first pilot task (tomlkit) is authored, validated, and reviewed; two more are in progress.
+- All three pilot tasks are authored and validated; tomlkit is reviewed, the other two await review.
 - No paid model runs yet; all runs so far used free models or scripted test models ($0 spent).
 - Free models cannot complete a full-size task: OpenRouter allows 50 free requests per day without
   credits, and one task needs well over 100. The next real run needs either OpenRouter credits or
@@ -148,3 +148,11 @@ tests check which version of each requirement the final code follows.
 - The first pilot task (tomlkit) passed human review and is cleared for the experiment. The review
   surfaced a design risk now listed in Section 7: updated earlier code can carry revised rules
   forward on its own ("code as memory").
+
+### 2026-10-14: All three pilot tasks validated
+- Authored the httpx streaming-JSON and sqlite-utils safe-import pilot tasks; both pass the
+  automatic check that every probe tells the old and new requirement apart.
+- Applied the "code as memory" lesson in two different ways, which gives the pilot a useful
+  spread: in httpx every scored rule lives in each format's own parser, so new code cannot simply
+  inherit it; in sqlite-utils every scored rule is stated and revised before any code that uses
+  it exists, so only the conversation carries it.
