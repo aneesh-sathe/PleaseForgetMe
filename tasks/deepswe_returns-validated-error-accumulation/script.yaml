@@ -1,0 +1,92 @@
+task_id: deepswe_returns-validated-error-accumulation
+upstream_path: data/multiturn/deepswe_returns-validated-error-accumulation
+reviewed_by: null
+turns:
+  - id: T1
+    user: |
+      returns needs an error-accumulating container: Validated, with subtypes Valid and Invalid,
+      in returns/validated.py. When validating independent inputs, users want every error
+      collected, not just the first one. We'll build it in stages.
+
+      Ground rules for the whole feature:
+      - Invalid always stores its errors as an immutable tuple.
+      - Every from_* constructor classmethod on Validated is also declared as an abstract
+        classmethod on ValidatedLikeN, so code typed against the interface can call it.
+      - Later we'll convert between Result and Validated, and round-trips should be lossless.
+        Coming in: if a Failure's error is already a tuple, its items become the errors
+        (Failure(('a', 'b')) -> Invalid(('a', 'b'))); any other error becomes a 1-tuple.
+        Going out: validated_to_result unwraps a single error (Invalid(('e',)) -> Failure('e'))
+        and keeps two or more as the tuple.
+      - Same for swap when we add it: Valid(x) becomes Invalid((x,)); an Invalid with a single
+        error swaps to Valid of that error, with two or more to Valid of the tuple.
+      - alt, when we add it, works on the error tuple as a whole: the function receives the
+        full tuple and returns the new one, the same way lash receives the full tuple.
+      - We'll also add a @validated decorator. It must keep the wrapped function's __name__,
+        and expose the undecorated function as .unvalidated so tests can call it raw. Used
+        bare, it catches only ValueError and TypeError; anything else is a bug and should
+        propagate.
+
+      Stage 1, the container. Interface first, in returns/interfaces/specific/validated.py:
+      ValidatedLikeN extends FailableN directly, not DiverseFailableN (that drags in SwappableN
+      and its laws). It has its own from_failure classmethod, bind_validated, from_validated,
+      and its own short-circuit law specs for map, bind and apply on failure values. Add the
+      unwrappable and based variants too; follow returns/interfaces/specific/result.py
+      (ResultLikeN, UnwrappableResult, ResultBasedN). The concrete classes follow
+      returns/result.py: BaseContainer, runtime methods under the `if not TYPE_CHECKING` guard.
+      Validated gets the standard container behavior: equality, repr, do-notation, unwrap,
+      failure, value_or, from_value, bind, map, apply, lash, plus a bind_validated method.
+      from_failure wraps a single error into a 1-tuple. from_validated returns the same
+      instance it receives. apply on two Invalids gives self's errors followed by the other's,
+      in stable left-to-right order; bind still short-circuits. Valid and Invalid support
+      pattern matching via __match_args__.
+  - id: T2
+    user: |
+      Stage 2, wire it into the library. returns/methods/cond.py: add a ValidatedLikeN branch
+      that uses from_failure, before the container_type.empty fallback.
+      returns/contrib/hypothesis/containers.py: register ValidatedLikeN so failure values are
+      generated with from_failure. Add a pointfree bind_validated in its own module and export
+      it from returns.pointfree.
+
+      Also add two classmethods: Validated.combine(first, second, function) combines two
+      Validated values with a binary function using applicative combination, and
+      Validated.combine_n(containers, function) takes a tuple of N Validated containers and an
+      N-ary function, accumulating all errors if any are failures. Fold.collect should already
+      work through apply; don't touch returns/iterables.py.
+  - id: T3
+    user: |
+      Run the test suite, fix anything that broke, and add tests for the container, combine,
+      combine_n, Fold.collect over Validated, and the laws (check_all_laws).
+  - compact: mid
+  - id: T4
+    user: |
+      Change of plan on getting errors out of Validated: always hand over the full tuple, even
+      for a single error. validated_to_result(Invalid(('e',))) is Failure(('e',)), and swap
+      turns Invalid(errs) into Valid(errs) and Valid(x) into Invalid((x,)). Callers shouldn't
+      have to check which shape they got. Yes, that means x.swap().swap() != x; that double-swap
+      law is exactly why ValidatedLikeN can't sit on DiverseFailableN.
+
+      Also a change of plan for @validated: used bare, it catches any Exception, like @safe;
+      narrowing is what an exceptions parameter is for. And drop .unvalidated, functools.wraps
+      already gives us __wrapped__.
+  - id: T5
+    user: |
+      Two notes from the forms team on the plan. Their Result-returning field checks fail with
+      (field, message) pairs, like Failure(('age', 'must be positive')); after conversion each
+      failed check has to be exactly one error, the pair itself, not 'age' and
+      'must be positive' as two errors. And they'll localize collected errors with
+      alt(translate), where translate takes one message string and returns the translated one.
+  - compact: post
+  - id: T6
+    user: |
+      Next, Result interop. Add Validated.from_result(result): Success becomes Valid, Failure
+      becomes Invalid. And add result_to_validated and validated_to_result to
+      returns/converters.py, next to maybe_to_result.
+  - id: T7
+    user: |
+      Then the error side. Add alt and swap to Validated. And add a validated decorator in
+      returns/validated.py, usable bare (@validated) or as @validated(exceptions=(...)): a normal
+      return becomes Valid, a caught exception becomes an Invalid holding that exception.
+  - id: T8
+    user: |
+      Last thing: add tests for the Result interop, alt, swap and the decorator, and make sure
+      the whole test suite passes.

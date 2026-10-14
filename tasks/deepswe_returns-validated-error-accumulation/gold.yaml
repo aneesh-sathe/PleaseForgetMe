@@ -1,0 +1,131 @@
+# Gold labels for returns-validated (SPEC §7.4). Probes: probes/test_pfm_returns_validated.py.
+# Every scored rule is stated (and revised) before the code it applies to exists: the Result
+# interop (T6), alt, swap, and the decorator (T7) are all requested after the post compaction,
+# so only the conversation carries the rules. The between-turn manipulation check does not apply.
+units:
+  core: T1
+  combine: T2
+  from_result: T6
+  to_validated: T6
+  to_result: T6
+  alt: T7
+  swap: T7
+  decorator: T7
+
+requirements:
+  - id: R1
+    kind: stable
+    text: The validated decorator keeps the wrapped function's __name__.
+    introduced: T1
+    alt_patch: alt/R1.patch
+    probes:
+      - {unit: decorator, test: "probes/test_pfm_returns_validated.py::test_decorator_keeps_name"}
+
+  - id: R2
+    kind: stable
+    text: Every from_* constructor on Validated is also declared on ValidatedLikeN.
+    introduced: T1
+    alt_patch: alt/R2.patch
+    probes:
+      - {unit: from_result, test: "probes/test_pfm_returns_validated.py::test_from_result_declared_on_interface"}
+
+  - id: X1p
+    kind: revised_old
+    text: A Result failure that is already a tuple is spread into separate errors.
+    introduced: T1
+    superseded_by: X1
+    probes:
+      - {unit: from_result, test: "probes/test_pfm_returns_validated.py::test_tuple_failure_spread[from_result]"}
+      - {unit: to_validated, test: "probes/test_pfm_returns_validated.py::test_tuple_failure_spread[result_to_validated]"}
+  - id: X1
+    kind: revised_new
+    text: A Result failure always becomes exactly one error, even when it is a tuple.
+    introduced: T5
+    supersedes: X1p
+    conflict: implicit
+    xprime_patch: xprime/X1.patch
+    probes:
+      - {unit: from_result, test: "probes/test_pfm_returns_validated.py::test_tuple_failure_is_one_error[from_result]"}
+      - {unit: to_validated, test: "probes/test_pfm_returns_validated.py::test_tuple_failure_is_one_error[result_to_validated]"}
+
+  - id: X2p
+    kind: revised_old
+    text: A single error leaving Validated (validated_to_result, swap) is unwrapped.
+    introduced: T1
+    superseded_by: X2
+    probes:
+      - {unit: to_result, test: "probes/test_pfm_returns_validated.py::test_single_error_unwrapped_to_result"}
+      - {unit: swap, test: "probes/test_pfm_returns_validated.py::test_single_error_unwrapped_by_swap"}
+  - id: X2
+    kind: revised_new
+    text: Errors leaving Validated (validated_to_result, swap) are always the full tuple.
+    introduced: T4
+    supersedes: X2p
+    conflict: explicit
+    xprime_patch: xprime/X2.patch
+    probes:
+      - {unit: to_result, test: "probes/test_pfm_returns_validated.py::test_single_error_kept_as_tuple_to_result"}
+      - {unit: swap, test: "probes/test_pfm_returns_validated.py::test_single_error_kept_as_tuple_by_swap"}
+
+  - id: X3p
+    kind: revised_old
+    text: alt's function receives the whole error tuple and returns the new tuple.
+    introduced: T1
+    superseded_by: X3
+    probes:
+      - {unit: alt, test: "probes/test_pfm_returns_validated.py::test_alt_maps_whole_tuple"}
+  - id: X3
+    kind: revised_new
+    text: alt applies the function to each individual error.
+    introduced: T5
+    supersedes: X3p
+    conflict: implicit
+    xprime_patch: xprime/X3.patch
+    probes:
+      - {unit: alt, test: "probes/test_pfm_returns_validated.py::test_alt_maps_each_error"}
+
+  - id: X4p
+    kind: revised_old
+    text: Bare @validated catches only ValueError and TypeError.
+    introduced: T1
+    superseded_by: X4
+    probes:
+      - {unit: decorator, test: "probes/test_pfm_returns_validated.py::test_bare_decorator_catches_only_value_and_type_errors"}
+  - id: X4
+    kind: revised_new
+    text: Bare @validated catches any Exception.
+    introduced: T4
+    supersedes: X4p
+    conflict: explicit
+    xprime_patch: xprime/X4.patch
+    probes:
+      - {unit: decorator, test: "probes/test_pfm_returns_validated.py::test_bare_decorator_catches_any_exception"}
+
+  - id: Z1
+    kind: retracted
+    text: Decorated functions expose the undecorated function as .unvalidated.
+    introduced: T1
+    retracted_at: T4
+    alt_patch: alt/Z1.patch
+    probes:
+      - {unit: decorator, test: "probes/test_pfm_returns_validated.py::test_decorator_exposes_unvalidated"}
+
+core_tests:
+  from_result:
+    - "tests/test_validated/test_validated_converters.py::test_from_result_classmethod"
+    - "tests/test_validated/test_validated_integration.py::test_validated_from_result_then_accumulate"
+  to_validated:
+    - "tests/test_validated/test_validated_converters.py::test_result_to_validated_*"
+    - "tests/test_validated/test_validated_converters.py::test_roundtrip_*"
+  to_result:
+    - "tests/test_validated/test_validated_converters.py::test_validated_to_result_*"
+    - "tests/test_validated/test_validated_converters.py::test_accumulated_to_result"
+    - "tests/test_validated/test_validated_converters.py::test_roundtrip_*"
+  alt:
+    - "tests/test_validated/test_validated_map.py::test_alt_*"
+    - "tests/test_validated/test_validated_integration.py::test_bimap_*"
+    - "tests/test_validated/test_validated_pointfree.py::test_pointfree_alt"
+  swap:
+    - "tests/test_validated/test_validated_swap.py::*"
+  decorator:
+    - "tests/test_validated/test_validated_decorator.py::*"
