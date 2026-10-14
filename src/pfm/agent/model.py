@@ -6,6 +6,7 @@ so stock code ends the run cleanly); after each call it records usage in the pfm
 """
 
 import json
+from collections.abc import Callable
 from typing import Any, cast
 
 import litellm
@@ -17,6 +18,10 @@ from pfm.config import RunConfig, truncate_to_tokens
 from pfm.llm import BudgetExceeded, BudgetGuard, Usage, UsageLedger
 
 TRUNCATION_MARKER = "\n[truncated: {omitted} characters omitted]"
+
+# LiteLLM prints a red "Provider List" banner when its internal cost lookup cannot map an
+# OpenRouter model; it handles the error itself. Output only; requests are unchanged.
+litellm.suppress_debug_info = True
 
 
 def _exit(status: str, detail: str) -> LimitsExceeded:
@@ -94,20 +99,36 @@ class MeteredMiniModel:
         return message
 
 
-def summarize(model: MeteredMiniModel, messages: list[dict], cap_tokens: int) -> str:
-    """Compaction summary with the same model and request shape as agent calls (tools offered,
-    tool_choice none), using the Codex-style prompt (ADR-0005)."""
+def _complete(model: MeteredMiniModel, messages: list[dict], purpose: str, **extra: Any) -> str:
+    """One metered, budget-guarded completion with the run's model and settings."""
     model.guard.check()
-    prompt = SUMMARIZER_PROMPT.format(cap_tokens=cap_tokens, cap_words=int(cap_tokens * 0.75))
-    prepared = model.inner._prepare_messages_for_api(messages)  # stock: strips `extra`
     response = litellm.completion(  # non-streaming: always a ModelResponse
         model=model.inner.config.model_name,
-        messages=[*prepared, {"role": "user", "content": prompt}],
-        tools=[BASH_TOOL],
-        tool_choice="none",
+        messages=messages,
+        **extra,
         **model.inner.config.model_kwargs,
     )
     data = cast(litellm.ModelResponse, response).model_dump()
-    model._record(data, "summarizer")
-    text = (data["choices"][0]["message"].get("content") or "").strip()
+    model._record(data, purpose)
+    return (data["choices"][0]["message"].get("content") or "").strip()
+
+
+def summarize(model: MeteredMiniModel, messages: list[dict], cap_tokens: int) -> str:
+    """Compaction summary with the same model and request shape as agent calls (tools offered,
+    tool_choice none), using the Codex-style prompt (ADR-0005)."""
+    prompt = SUMMARIZER_PROMPT.format(cap_tokens=cap_tokens, cap_words=int(cap_tokens * 0.75))
+    prepared = model.inner._prepare_messages_for_api(messages)  # stock: strips `extra`
+    text = _complete(
+        model,
+        [*prepared, {"role": "user", "content": prompt}],
+        "summarizer",
+        tools=[BASH_TOOL],
+        tool_choice="none",
+    )
     return truncate_to_tokens(text, cap_tokens, TRUNCATION_MARKER)
+
+
+def extraction_completer(model: MeteredMiniModel) -> Callable[[list[dict]], str]:
+    """`pfm.extract.Complete` backed by the run's model, metered as purpose `extractor` (SPEC §6).
+    The extractor sees only its own prompt, never the agent's conversation."""
+    return lambda messages: _complete(model, messages, "extractor")

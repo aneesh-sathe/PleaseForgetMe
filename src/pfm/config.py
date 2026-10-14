@@ -53,3 +53,6 @@ class RunConfig(BaseModel):
     budget_per_run_usd: float = 2.0
     budget_total_usd: float = 150.0
     ledger_path: Path = Path("runs/ledger.jsonl")
+
+    # Requirement extraction cache, shared by every arm of a seed (SPEC §6, ADR-0006)
+    extract_cache_dir: Path = Path("runs/extract_cache")
