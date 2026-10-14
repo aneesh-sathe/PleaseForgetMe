@@ -16,3 +16,4 @@ One file per decision: Context, Decision, Alternatives, Consequences. Status is 
 | 0009 | Context ceiling is a safety limit, not the compaction trigger | accepted |
 | 0010 | Local Docker on Apple Silicon as the only compute | accepted |
 | 0011 | Stock mini-swe-agent with a scripted user | accepted |
+| 0012 | Alt patches: probes detect their events; core tests rule-neutral | accepted |
