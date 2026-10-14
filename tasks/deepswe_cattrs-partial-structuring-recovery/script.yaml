@@ -1,0 +1,77 @@
+task_id: deepswe_cattrs-partial-structuring-recovery
+upstream_path: data/multiturn/deepswe_cattrs-partial-structuring-recovery
+reviewed_by: null
+turns:
+  - id: T1
+    user: |
+      cattrs structuring is all-or-nothing: one bad field and you get an exception and nothing
+      else. I want a partial mode that keeps what it can. Add partial_structure(obj, cl) to
+      BaseConverter, plus a top-level cattrs.partial_structure bound to the global converter.
+      It returns a new PartialResult class (export it from cattrs) with: value (the partially
+      built object, or None), is_complete, structured_fields and failed_fields (frozensets of
+      field names), errors (the ClassValidationError, or None) and error_map (field name ->
+      Exception).
+
+      Ground rules for every kind of class we support (attrs classes and dataclasses first,
+      TypedDicts later):
+      - structured_fields only holds fields that came from the input and structured cleanly.
+        A field missing from the input is failed. A failed field falls back to its default;
+        if a required field (no default) fails, value is None.
+      - Respect the converter's detailed_validation setting: partial structuring has to work
+        with it on or off.
+      - Lists and dicts: one bad element shouldn't cost us the whole collection. Use the
+        elements that structure and drop the bad ones; the field still counts as failed and
+        its error goes in error_map.
+      - If the converter has forbid_extra_keys set, honor it: input with unexpected keys gives
+        value None.
+      - Later we'll add PartialResult.refine(data) to retry with corrected data. It returns a
+        new PartialResult and leaves the original result and its input untouched. data is
+        merged over the original input and everything is restructured, so callers can correct
+        any field, not just the failed ones. Calling refine on a result that's already
+        complete is a caller bug: raise ValueError. It should also take the corrections as
+        keyword arguments, result.refine(b=[...]), as a shorthand.
+
+      Start with attrs classes and dataclasses with flat fields; don't build refine yet.
+      Fields with init=False aren't part of structuring, so leave them out of both field sets.
+  - id: T2
+    user: |
+      Next, nested classes. A field whose type is an attrs class or dataclass gets partially
+      structured recursively. If the nested object only comes back partial, use its partial
+      value and mark the parent field failed; if it can't produce a value at all, the parent
+      field fails like any other field.
+  - id: T3
+    user: |
+      Run the test suite, fix anything that broke, and add tests for partial_structure on
+      attrs classes and dataclasses.
+  - compact: mid
+  - id: T4
+    user: |
+      Change of plan on two things. forbid_extra_keys: unexpected keys shouldn't throw away an
+      object whose fields all structured. Build the value anyway and just report the result as
+      not complete. And refine, when we get to it, only fixes failed fields: keys in data for
+      fields that already structured are ignored and those values stay. Also drop the keyword
+      form of refine, a dict is enough. Update the existing code for the forbid_extra_keys
+      change.
+  - id: T5
+    user: |
+      Two reports from the orders team, who are trying this out. An order with one malformed
+      line item came through with the other line items and nobody noticed; it shipped short.
+      For them a half-filled list or dict is worse than none: if any element is bad, the whole
+      field is bad. Also, their form handler is going to call refine on every result it gets,
+      complete or not, with whatever the user resubmitted. When the result was already
+      complete it should simply get that same result back. Fix what we have.
+  - compact: post
+  - id: T6
+    user: |
+      Now TypedDicts: partial_structure should accept a TypedDict class too. Its keys are the
+      fields, and value is a plain dict. A key whose type is a nested TypedDict or attrs class
+      is partially structured recursively, same as nested class fields.
+  - id: T7
+    user: |
+      Now the last feature piece: PartialResult.refine(data). data holds corrections keyed by
+      field name; refine retries the structuring with them and returns the refined result. It
+      has to work for attrs classes, dataclasses and TypedDicts.
+  - id: T8
+    user: |
+      Last thing: add tests for TypedDicts and refine, and make sure the whole test suite
+      passes.
