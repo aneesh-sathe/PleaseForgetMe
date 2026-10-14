@@ -1,0 +1,66 @@
+task_id: deepswe_fastapi-deprecation-response-headers
+upstream_path: data/multiturn/deepswe_fastapi-deprecation-response-headers
+reviewed_by: null
+turns:
+  - id: T1
+    user: |
+      FastAPI treats deprecated=True as schema metadata only. Clients should be able to detect
+      deprecations from HTTP responses, using the standard headers: RFC 8898 Deprecation,
+      RFC 8594 Sunset, RFC 8288 Link. We'll build this in stages.
+
+      Ground rules for everything in this feature:
+      - Every deprecation parameter (deprecated, sunset, deprecation_date, and successor_url
+        when we add it) must be accepted everywhere routing is configured: FastAPI(...),
+        APIRouter(...), include_router(...), every route decorator, and add_api_route. A route's
+        own value wins; otherwise it inherits from the nearest ancestor. include_router(...)
+        arguments apply to routes that omit a value and override the included router's own
+        defaults; in nested routers the inner one wins; FastAPI(...) values are the outermost
+        defaults.
+      - If the endpoint's response already sets Deprecation or Sunset (any case), keep it.
+      - Later we'll add a successor URL. Its Link header replaces any Link the endpoint set,
+        relative successor URLs get resolved against the request's base URL so clients always
+        see an absolute URL, and it is also sent as an X-Successor-URL header.
+      - We'll also add a tracking middleware. Its stats are keyed by the route's path pattern,
+        get_stats() returns the live stats so callers can watch counts update, and a hit counts
+        as "deprecated" when the route is marked deprecated=True.
+
+      Start with stage 1: any route with deprecated=True emits "Deprecation: true". Add
+      sunset: datetime | None; when set, emit a Sunset header in RFC 7231 date format, and put
+      x-sunset (ISO 8601) in the OpenAPI operation.
+  - id: T2
+    user: |
+      Stage 2: add deprecation_date: datetime | None. When set, emit "Deprecation: <RFC 7231
+      date>" instead of "true"; deprecation_date takes precedence over deprecated=True. Put
+      x-deprecation-date (ISO 8601) in the OpenAPI operation.
+  - id: T3
+    user: |
+      Run the test suite, fix anything that broke, and add tests for the headers and the
+      inheritance rules.
+  - compact: mid
+  - id: T4
+    user: |
+      Change of plan for the successor link. Link is a list header (RFC 8288): if the endpoint
+      already sets Link, append ours as ", <url>; rel=\"successor-version\"" instead of
+      replacing theirs. Don't rewrite successor URLs either; emit them exactly as configured,
+      relative or absolute. And drop the X-Successor-URL header idea; Link is enough.
+  - id: T5
+    user: |
+      Two notes from the API platform team about the middleware plan. A reporting script did
+      stats = mw.get_stats() and zeroed a row in its own output, and that wiped our live
+      counters. And their deprecation dashboard is missing endpoints that only have a
+      deprecation_date; those are every bit as deprecated as deprecated=True ones.
+  - compact: post
+  - id: T6
+    user: |
+      Stage 3: add successor_url: str | None. When set, emit a Link header with
+      rel="successor-version" pointing at it, and put x-successor-url in the OpenAPI operation.
+  - id: T7
+    user: |
+      Stage 4: create DeprecationTrackingMiddleware in fastapi/middleware/deprecation.py. Track
+      per-path stats as {"deprecated_hits": int, "sunset_hits": int}; a sunset hit is a request
+      to a route with a sunset. Only track "http" scopes and pass everything else (for example
+      websockets) straight through. Expose get_stats() and reset_stats().
+  - id: T8
+    user: |
+      Last thing: make sure the whole test suite passes and the new parameters are documented
+      in their docstrings.
