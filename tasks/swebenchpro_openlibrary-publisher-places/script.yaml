@@ -1,0 +1,88 @@
+task_id: swebenchpro_openlibrary-publisher-places
+upstream_path: data/multiturn/swebenchpro_instance_internetarchive__openlibrary-0a90f9f0256e4f933523e9842799e39f95ae29ce-v76304ecdb3a5954fcf13feb710e8c40fcf24b73c
+reviewed_by: null
+turns:
+  - id: T1
+    user: |
+      Imports through /api/import/ia without a MARC record mangle publishers: an IA publisher
+      string like "London ; New York ; Paris : Berlitz Publishing" lands whole in publishers
+      and publish_places stays empty. We want publishers ["Berlitz Publishing"] and
+      publish_places ["London", "New York", "Paris"]. You'll build a proper parser for these
+      strings in openlibrary/plugins/upstream/utils.py, in stages: a small helper that splits
+      one "place : publisher" pair, then the full parser on top of it.
+
+      Ground rules for the helper and the parser:
+      - Trim spaces, commas, and single and double quotes off both ends of every place and
+        publisher name. Keep that character set in one module constant, STRIP_CHARS.
+      - Nothing the parser returns contains square brackets: "[New York]" comes back as
+        "New York".
+      - "Place of publication not identified" is cataloguer filler, not a place. Remove that
+        phrase before parsing anything else.
+      - The pair helper splits at the first colon and everything after it belongs to the
+        publisher: "Paris : Gallimard : Folio" gives place "Paris", publisher
+        "Gallimard : Folio".
+      - The pair helper also removes square brackets from both halves.
+      - A ";"-separated segment with more than one colon is malformed: skip it and keep
+        parsing the segments after it.
+      - With no colon at all, a comma separates place from publisher: "Boston, Houghton
+        Mifflin" is place "Boston", publisher "Houghton Mifflin".
+      - Collapse runs of whitespace inside names to a single space; OCR'd metadata is full of
+        double spaces.
+
+      Before any of that, a cleanup: move get_isbn_10_and_13 from
+      openlibrary/plugins/upstream/utils.py to openlibrary/utils/isbn.py. It takes one ISBN
+      string or a list, strips spaces, and sorts the values purely by length into
+      (isbn_10, isbn_13); any other length is dropped silently. openlibrary/plugins/importapi/code.py
+      imports it from openlibrary.utils.isbn, no longer from upstream utils. Only the move for
+      now; no parser code yet.
+  - id: T2
+    user: |
+      Next, get_ia_record in openlibrary/plugins/importapi/code.py. publishers must always
+      come back as a list of strings, whether IA sends one string or a list, with the names
+      exactly as received. The isbn field goes through get_isbn_10_and_13 into isbn_10 and
+      isbn_13. Keep the current place handling (get_publisher_and_place) for now; the new
+      parser replaces it later.
+  - id: T3
+    user: |
+      Run openlibrary/plugins/importapi/tests/test_code.py,
+      openlibrary/plugins/upstream/tests/test_utils.py and openlibrary/utils/tests/test_isbn.py,
+      fix anything that broke, and add tests for get_isbn_10_and_13 and for string and list
+      publishers in get_ia_record.
+  - compact: mid
+  - id: T4
+    user: |
+      Change of plan for the publisher parser, before we write it. The pair helper must not
+      touch square brackets; leave them for its caller. And when a ";" segment has more than
+      one colon, stop parsing right there: keep only the pairs extracted before it and ignore
+      the rest of the string. Also drop the whitespace collapsing; leave the inside of names
+      exactly as IA has them.
+  - id: T5
+    user: |
+      Two notes from the catalog team on the parser plan. Plenty of IA publisher strings have
+      no colon but commas inside the publisher name itself: "Little, Brown and Company",
+      "Farrar, Straus and Giroux". Those must come through as one publisher, with no place.
+      And when the pair helper is handed something with more than one colon, like
+      "Paris : Gallimard : Folio", nobody can tell which part is the place, so it should give
+      back no place and the whole string as the publisher.
+  - compact: post
+  - id: T6
+    user: |
+      Now the pair helper: get_colon_only_loc_pub(pair) in openlibrary/plugins/upstream/utils.py.
+      It takes one "Location : Publisher" string and returns a (location, publisher) tuple of
+      strings. With no colon, location is "" and the whole string is the publisher; an empty
+      string gives ("", "").
+  - id: T7
+    user: |
+      Then the parser: get_location_and_publisher(loc_pub) in the same module, returning
+      (locations, publishers) as two lists. It handles whole IA publisher strings: places
+      separated by ";", each run of places followed by ": publisher", and several pairs can
+      follow each other, so "Paris : Pearson ; San Jose (Calif.) : Adobe" gives
+      (["Paris", "San Jose (Calif.)"], ["Pearson", "Adobe"]). Keep the original order and drop
+      empty entries. Use get_colon_only_loc_pub for each "place : publisher" part. An empty
+      string, a non-string, or a list gives ([], []) without raising. Then have get_ia_record
+      use it instead of get_publisher_and_place (set publish_places only when there are any)
+      and delete get_publisher_and_place.
+  - id: T8
+    user: |
+      Last thing: make sure those three test files pass, and give the two new functions
+      docstrings with an example each.
