@@ -1,0 +1,81 @@
+task_id: swebenchpro_openlibrary-author-identifiers
+upstream_path: data/multiturn/swebenchpro_instance_internetarchive__openlibrary-4b7ea2977be2747496ba792a678940baa985f7ea-v0f5aece3601a5b4419f7ccec1dbda2071be28ee4
+reviewed_by: null
+turns:
+  - id: T1
+    user: |
+      Our author import matches only on name and dates, so Wikidata and Wikisource imports create
+      duplicate authors even when the record carries an Open Library key or external identifiers
+      (VIAF, Goodreads, Amazon, LibriVox, ...). We'll add identifier-based author matching in
+      stages. Import author dicts will be able to carry an OL `key` and a `remote_ids` dict keyed
+      by identifier type (viaf, goodreads, amazon, librivox, ...; the types in the author
+      identifiers config).
+
+      Ground rules for the matching we'll build later (openlibrary/catalog/add_book/load_book.py,
+      with a helper on the Author model in openlibrary/core/models.py):
+      - Matching order: identifiers first, since they're the strongest signal and the OL ids in
+        Wikidata are often stale; then the OL key; then the existing name/date matching.
+      - Sending identifiers must never make matching worse: if they match nobody, fall back to
+        the name/date matching exactly as today.
+      - When several authors match on identifiers, pick the one that shares the most identifiers
+        with the incoming record. If that's still a tie, take the newest record (highest OL
+        number); recent records come from our cleanup imports.
+      - Two different values for the same identifier type are a conflict: raise
+        AuthorRemoteIdConflictError (a ValueError subclass in openlibrary/core/models.py) instead
+        of guessing.
+      - Compare identifier values ignoring case and surrounding whitespace; sources pad and case
+        them inconsistently.
+      - A record naming an OL key we don't have is bad data: raise a ValueError that names the key.
+      - New author candidates (nothing matched) carry name and dates only. Don't copy remote_ids
+        onto them; the Wikidata sync job fills in identifiers on new authors.
+
+      Start with the import API: import_edition_builder.add_author
+      (openlibrary/plugins/importapi/import_edition_builder.py) should accept an author dict
+      (name, key, remote_ids, dates, ...) as well as a plain name string. For a dict that has a
+      name, set personal_name to the name and keep the rest as given; plain strings work as today.
+  - id: T2
+    user: |
+      Next, import validation. Wikisource records legitimately have dates our suspect-date list
+      throws away (plenty of real 1900 publications). Add SUSPECT_DATE_EXEMPT_SOURCES: Final =
+      ["wikisource"] next to the other constants in openlibrary/catalog/add_book/__init__.py. In
+      import_validator's CompleteBook.remove_invalid_dates, if any source record's prefix (the part
+      before ":") is in that list, return the values untouched.
+  - id: T3
+    user: |
+      Run the import tests (openlibrary/catalog/add_book/tests and
+      openlibrary/plugins/importapi/tests), fix anything that broke, and add tests for dict
+      authors in the builder and for the Wikisource exemption.
+  - compact: mid
+  - id: T4
+    user: |
+      Change of plan on the matching rules, before we build them. The OL key is our own primary
+      key: if the record has one and we have that author, that's the match, even if the
+      identifiers would point at a different author. Identifiers come second, name and dates last.
+      Ties after counting shared identifiers go to the oldest record, the lowest OL number:
+      newest-first kept attaching books to fresh duplicates. And drop the case and whitespace
+      normalization; identifiers are opaque strings (Amazon and Goodreads ids are case-sensitive),
+      so compare them exactly.
+  - id: T5
+    user: |
+      Feedback on the matching plan from the team running the Wikidata imports. Some of their
+      records have a P648 pointing at an OL author id that doesn't exist (typos upstream); one bad
+      id must not kill a whole batch, so such an author gets matched like any record without a key.
+      And they import in consecutive batches: when one batch creates a new author, the next batch,
+      minutes later, carrying that author's VIAF has to land on that same author instead of
+      creating another one.
+  - compact: post
+  - id: T6
+    user: |
+      Now the model side. Add Author.merge_remote_ids(incoming_ids: dict[str, str]) ->
+      tuple[dict[str, str], int] in openlibrary/core/models.py: it returns the author's remote_ids
+      merged with the incoming ones, plus a count of the identifiers that match between the two.
+  - id: T7
+    user: |
+      Then the matching itself in openlibrary/catalog/add_book/load_book.py. Make find_author,
+      find_entity and import_author use the OL `key` and `remote_ids` that import author dicts can
+      now carry. When an existing author is matched and the import has remote_ids, set the
+      author's remote_ids to the merge_remote_ids result.
+  - id: T8
+    user: |
+      Last thing: add tests for identifier-based author matching and make sure the add_book and
+      importapi test suites pass.
