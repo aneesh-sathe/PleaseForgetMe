@@ -203,7 +203,11 @@ def run_variant(
         return VariantResult(name, reward, results, tail)
 
 
-def validate_task(task_dir: Path, upstream_root: Path, build_root: Path) -> ValidationReport:
+def validate_task(
+    task_dir: Path, upstream_root: Path, build_root: Path, validation_root: Path
+) -> ValidationReport:
+    """Validate in Docker. The report and the validated core-test list go to
+    `validation_root/<task_id>/`, apart from the Harbor build, which every convert rebuilds."""
     built = convert_task(task_dir, upstream_root, build_root)
     gold = Gold.load(task_dir / "gold.yaml")
     with docker_lock():
@@ -225,6 +229,8 @@ def validate_task(task_dir: Path, upstream_root: Path, build_root: Path) -> Vali
     report.warnings = validate_static(script, gold, task_dir).warnings + report.warnings
     if variants["gold"].reward != 1:
         report.errors.append(f"gold verifier output (tail):\n{variants['gold'].log_tail}")
-    (built / CORE_FILE).write_text(json.dumps(report.core, indent=1))
-    (built / VALIDATION_FILE).write_text(json.dumps(asdict(report), indent=1))
+    out = validation_root / task_dir.name
+    out.mkdir(parents=True, exist_ok=True)
+    (out / CORE_FILE).write_text(json.dumps(report.core, indent=1))
+    (out / VALIDATION_FILE).write_text(json.dumps(asdict(report), indent=1))
     return report

@@ -15,6 +15,8 @@ AGENT_IMPORT_PATH = "pfm.agent.harbor_agent:PfmAgent"
 TASKS_DIR = Path("tasks")
 UPSTREAM_DIR = Path(".cache/swe-interact")
 BUILD_DIR = Path("build/harbor")
+VALIDATION_DIR = Path("build/validation")
+"""Validated core tests and reports; never touched by convert (which rebuilds BUILD_DIR/<id>)."""
 
 
 @app.callback()
@@ -58,11 +60,12 @@ def validate_task_cmd(
     tasks_dir: Annotated[Path, typer.Option()] = TASKS_DIR,
     upstream: Annotated[Path, typer.Option(help="Upstream checkout root")] = UPSTREAM_DIR,
     out: Annotated[Path, typer.Option()] = BUILD_DIR,
+    validation: Annotated[Path, typer.Option()] = VALIDATION_DIR,
 ) -> None:
     """Check in Docker that probes discriminate gold from each xprime patch."""
     from pfm.validate import validate_task
 
-    report = validate_task(tasks_dir / task_id, upstream, out)
+    report = validate_task(tasks_dir / task_id, upstream, out, validation)
     for unit, tests in report.core.items():
         typer.echo(f"core[{unit}]: {len(tests)} tests")
     typer.echo(f"variant rewards: {report.variants}")
@@ -158,13 +161,16 @@ def score(
     trial_dirs: list[Path],
     task_id: Annotated[str, typer.Option(help="Task id under tasks/")],
     tasks_dir: Annotated[Path, typer.Option()] = TASKS_DIR,
-    build: Annotated[Path, typer.Option()] = BUILD_DIR,
+    validation: Annotated[Path, typer.Option()] = VALIDATION_DIR,
     out: Annotated[Path, typer.Option(help="CSV output")] = Path("runs/events.csv"),
 ) -> None:
-    """Score Harbor trial directories into an events CSV."""
+    """Score Harbor trial directories into an events CSV, using the validated core tests."""
     from pfm.scoring import CORE_FILE, score_trial, write_events
 
-    core = build / task_id / CORE_FILE
+    core = validation / task_id / CORE_FILE
+    if not core.is_file():
+        # Unvalidated core globs can include tests that encode a scored rule (ADR-0012).
+        raise typer.BadParameter(f"{core} not found: run `pfm validate-task {task_id}` first")
     events = [e for t in trial_dirs for e in score_trial(t, tasks_dir / task_id, core)]
     write_events(events, out)
     missing = sum(e.outcome == "missing" for e in events)
