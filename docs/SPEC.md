@@ -123,7 +123,8 @@ pfm score ──> per-event outcomes (CSV) ──> analysis/ (bootstrap, McNemar
   stock (`limits_exceeded` status). The prompt never asks the agent to keep notes on disk.
 - Documented deviations from stock: the environment reports the container's OS, not the host's
   (stock would prescribe macOS `sed -i ''` on a Mac host); stock `cost_limit` is disabled in favor
-  of pfm's `BudgetGuard`.
+  of pfm's `BudgetGuard`; compacting arms may compact mid-turn at the context ceiling (§5.4,
+  ADR-0009).
 
 ### 5.2 Compaction
 At a compaction point the message history is replaced, right before the next new-task message, with:
@@ -151,8 +152,11 @@ so stock instructions (how to work, how to submit) survive and the earlier conve
 ### 5.4 Context ceiling
 - `max_context_tokens` (default 250K) is checked against API-reported prompt tokens before each call.
 - `full`: crossing it ends the run with status `context_overflow` (reported, never silently compacted).
-- Compacted arms: crossing it before the next scripted point triggers an emergency compaction (P2),
-  logged. Expected to be rare; frequency is reported.
+- Compacted arms: crossing it before the next scripted point triggers an emergency compaction,
+  logged. It runs in stock `query()` (stock's documented hook point) before the call that would
+  cross, uses the arm's own policy, and extracts from the user turns so far (point
+  `emergency@<turn>`). The turn then continues. Compaction records carry `emergency` and
+  `at_call`; `pfm_run.json` reports `emergency_compactions`. Expected to be rare.
 
 ### 5.5 Model
 `deepseek/deepseek-v4.1-flash` via OpenRouter through stock mini-swe-agent's `LitellmModel`,

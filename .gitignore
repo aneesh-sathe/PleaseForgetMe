@@ -10,7 +10,7 @@ __pycache__/
 .env
 
 # Generated / large (see CLAUDE.md)
-.cache/
+.cache
 build/
 runs/
 jobs/
