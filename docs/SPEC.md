@@ -315,6 +315,11 @@ about 0.82 power at a 20% base rate (`analysis/power_sim.py`); smaller effects a
 | Control | 24 tasks x `full` x 1 = 24 | No-revision manipulation check (ADR-0013) |
 | Reruns/dev | ~15% | Infra failures |
 
+Run sets are sweep specs (`sweeps/*.yaml`) run by `pfm sweep`: one Harbor trial per (task, arm,
+seed[, control]), 2-3 in parallel, state in `runs/sweeps/<name>/state.jsonl`. A resumed sweep never
+reruns a finished trial (only infrastructure errors); it projects cost before starting (measured
+mean per trial once 3 exist) and stops launching at its own budget or the global cap.
+
 Budget: $150 hard cap. Expected about $51 (heavy case about $118) with DeepSeek-V4.1-Flash.
 
 **Week-2 gate (2026-10-21):** continue if (a) errors appear in `summary` vs `full`, (b) measured cost
