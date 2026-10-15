@@ -44,11 +44,12 @@ def convert(
     tasks_dir: Annotated[Path, typer.Option()] = TASKS_DIR,
     upstream: Annotated[Path, typer.Option(help="Upstream checkout root")] = UPSTREAM_DIR,
     out: Annotated[Path, typer.Option()] = BUILD_DIR,
+    control: Annotated[bool, typer.Option(help="No-revision control (ADR-0013)")] = False,
 ) -> None:
     """Build a single-step Harbor task from tasks/<task_id>."""
     from pfm.convert import convert_task
 
-    typer.echo(convert_task(tasks_dir / task_id, upstream, out))
+    typer.echo(convert_task(tasks_dir / task_id, upstream, out, control))
 
 
 @app.command("validate-task")
@@ -118,6 +119,9 @@ def run(
     model: Annotated[str | None, typer.Option(help="OpenRouter model id")] = None,
     provider: Annotated[str | None, typer.Option(help="Pinned OpenRouter provider(s)")] = None,
     seeds: Annotated[int, typer.Option(help="Noise seeds 0..N-1, one Harbor trial each")] = 1,
+    control: Annotated[
+        bool, typer.Option(help="No-revision control, full arm only (ADR-0013)")
+    ] = False,
     fake_model_script: Annotated[Path | None, typer.Option(help="$0 scripted model")] = None,
     tasks_dir: Annotated[Path, typer.Option()] = TASKS_DIR,
     upstream: Annotated[Path, typer.Option()] = UPSTREAM_DIR,
@@ -127,7 +131,9 @@ def run(
     """Convert a task and run one Harbor trial per seed with PfmAgent (budget-guarded)."""
     from pfm.convert import convert_task
 
-    task_path = convert_task(tasks_dir / task_id, upstream, build)
+    if control and arm != "full":
+        raise typer.BadParameter("the no-revision control runs in the full arm only (ADR-0013)")
+    task_path = convert_task(tasks_dir / task_id, upstream, build, control)
     gold_path = tasks_dir / task_id / "gold.yaml" if arm == "oracle" else None  # host-side only
     code = 0
     for seed in range(seeds):
