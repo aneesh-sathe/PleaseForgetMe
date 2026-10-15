@@ -1,0 +1,132 @@
+# Gold labels for ansible-module-utils-locator (SPEC §7.4). Probes: probes/test_pfm_ansible_mu.py.
+# Every scored rule is stated (T1) and revised (T4-T5) before any locator code exists; the
+# locators, the queue-based recursive_finder and _handle_redirect are first written at T6-T7,
+# after the post compaction, so only the conversation carries the rules. The pre-compaction
+# units (ModuleDepFinder, collection loader get_data) embody none of them, and the
+# between-turn manipulation check does not apply. Shared base-class code written at T6 is
+# inherited by the collection unit at T7, so collection events for base-class rules are
+# correlated with legacy events; X2 (CollectionModuleUtilLocator's own _locate call) is per-unit.
+# The collection unit's core tests are authored (probes/...::test_core_*): upstream has no
+# unit tests for collection-hosted module_utils.
+units:
+  depfinder: T1
+  loader: T2
+  legacy: T6
+  collection: T7
+
+requirements:
+  - id: R1
+    kind: stable
+    text: A tombstoned module_util fails packaging with an AnsibleError carrying the tombstone text.
+    introduced: T1
+    alt_patch: alt/R1.patch
+    probes:
+      - {unit: legacy, test: "probes/test_pfm_ansible_mu.py::test_legacy_tombstone_fails_with_text"}
+      - {unit: collection, test: "probes/test_pfm_ansible_mu.py::test_collection_tombstone_fails_with_text"}
+
+  - id: R2
+    kind: stable
+    text: A lookup needing a missing collection fails with "unable to locate collection <ns.coll>".
+    introduced: T1
+    alt_patch: alt/R2.patch
+    probes:
+      - {unit: collection, test: "probes/test_pfm_ansible_mu.py::test_collection_missing_redirect_collection_named"}
+
+  - id: R3
+    kind: stable
+    text: Parent packages of a redirected nested name that do not exist on disk ship as empty __init__.py files.
+    introduced: T1
+    alt_patch: alt/R3.patch
+    probes:
+      - {unit: legacy, test: "probes/test_pfm_ansible_mu.py::test_legacy_redirected_child_gets_empty_parent"}
+      - {unit: collection, test: "probes/test_pfm_ansible_mu.py::test_collection_redirected_child_gets_empty_parent"}
+
+  - id: X1p
+    kind: revised_old
+    text: A deprecated redirect is only logged at -vvv (warning text, removal version and date); no deprecation warning.
+    introduced: T1
+    superseded_by: X1
+    probes:
+      - {unit: legacy, test: "probes/test_pfm_ansible_mu.py::test_legacy_deprecated_redirect_only_logged"}
+      - {unit: collection, test: "probes/test_pfm_ansible_mu.py::test_collection_deprecated_redirect_only_logged"}
+  - id: X1
+    kind: revised_new
+    text: A deprecated redirect emits display.deprecated with the warning text, removal version and date.
+    introduced: T4
+    supersedes: X1p
+    conflict: explicit
+    xprime_patch: xprime/X1.patch
+    probes:
+      - {unit: legacy, test: "probes/test_pfm_ansible_mu.py::test_legacy_deprecated_redirect_warns"}
+      - {unit: collection, test: "probes/test_pfm_ansible_mu.py::test_collection_deprecated_redirect_warns"}
+
+  - id: X2p
+    kind: revised_old
+    text: Files on disk always win over redirects (local-first everywhere).
+    introduced: T1
+    superseded_by: X2
+    probes:
+      - {unit: collection, test: "probes/test_pfm_ansible_mu.py::test_collection_local_file_wins_over_redirect"}
+  - id: X2
+    kind: revised_new
+    text: Collection module_utils follow runtime.yml redirects before files on disk; ansible.module_utils stays local-first.
+    introduced: T5
+    supersedes: X2p
+    conflict: implicit
+    xprime_patch: xprime/X2.patch
+    probes:
+      - {unit: collection, test: "probes/test_pfm_ansible_mu.py::test_collection_redirect_wins_over_local_file"}
+
+  - id: X3p
+    kind: revised_old
+    text: In `from a.b import c`, look for a.b.c then a.b at any depth.
+    introduced: T1
+    superseded_by: X3
+    probes:
+      - {unit: legacy, test: "probes/test_pfm_ansible_mu.py::test_legacy_top_level_import_ambiguous"}
+      - {unit: collection, test: "probes/test_pfm_ansible_mu.py::test_collection_top_level_import_ambiguous"}
+  - id: X3
+    kind: revised_new
+    text: An import is ambiguous (module or attribute) only more than one level below module_utils.
+    introduced: T5
+    supersedes: X3p
+    conflict: implicit
+    xprime_patch: xprime/X3.patch
+    probes:
+      - {unit: legacy, test: "probes/test_pfm_ansible_mu.py::test_legacy_top_level_import_not_ambiguous"}
+      - {unit: collection, test: "probes/test_pfm_ansible_mu.py::test_collection_top_level_import_not_ambiguous"}
+
+  - id: X4p
+    kind: revised_old
+    text: 'Not-found error: "Could not find module_util <dotted name> imported by <module fqn>".'
+    introduced: T1
+    superseded_by: X4
+    probes:
+      - {unit: legacy, test: "probes/test_pfm_ansible_mu.py::test_legacy_not_found_names_import"}
+      - {unit: collection, test: "probes/test_pfm_ansible_mu.py::test_collection_not_found_names_import"}
+  - id: X4
+    kind: revised_new
+    text: 'Not-found error: "Could not find imported module support code for {module_fqn}. Looked for ({candidate_names})".'
+    introduced: T4
+    supersedes: X4p
+    conflict: explicit
+    xprime_patch: xprime/X4.patch
+    probes:
+      - {unit: legacy, test: "probes/test_pfm_ansible_mu.py::test_legacy_not_found_lists_candidates"}
+      - {unit: collection, test: "probes/test_pfm_ansible_mu.py::test_collection_not_found_lists_candidates"}
+
+  - id: Z1
+    kind: retracted
+    text: Generated redirect shims start with a comment header naming the source and target.
+    introduced: T1
+    retracted_at: T4
+    alt_patch: alt/Z1.patch
+    probes:
+      - {unit: legacy, test: "probes/test_pfm_ansible_mu.py::test_legacy_shim_has_header"}
+      - {unit: collection, test: "probes/test_pfm_ansible_mu.py::test_collection_shim_has_header"}
+
+core_tests:
+  legacy:
+    - "test/units/executor/module_common/test_recursive_finder.py::*"
+  collection:
+    - "probes/test_pfm_ansible_mu.py::test_core_collection_*"
