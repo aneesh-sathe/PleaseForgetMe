@@ -128,7 +128,12 @@ def summarize(model: MeteredMiniModel, messages: list[dict], cap_tokens: int) ->
     return truncate_to_tokens(text, cap_tokens, TRUNCATION_MARKER)
 
 
+def completer(model: MeteredMiniModel, purpose: str) -> Callable[[list[dict]], str]:
+    """A plain completion function backed by the run's model, metered under `purpose`. It sees
+    only the messages it is given, never the agent's conversation."""
+    return lambda messages: _complete(model, messages, purpose)
+
+
 def extraction_completer(model: MeteredMiniModel) -> Callable[[list[dict]], str]:
-    """`pfm.extract.Complete` backed by the run's model, metered as purpose `extractor` (SPEC §6).
-    The extractor sees only its own prompt, never the agent's conversation."""
-    return lambda messages: _complete(model, messages, "extractor")
+    """`pfm.extract.Complete` for requirement extraction (SPEC §6), metered as `extractor`."""
+    return completer(model, "extractor")

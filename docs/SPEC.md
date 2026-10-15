@@ -290,7 +290,10 @@ A requirement's run-level outcome is "followed in all post-compaction units".
 - **Stale adherence rate** = (followed_old + stale) / non-broken revision and retraction events.
 - **Resolve rate** (original verifier), **PASS_TO_PASS regressions** (`test.sh base`), broken rate,
   tokens, cost, wall time, turn-cap hits, context overflows, emergency compactions.
-- **Extractor accuracy** vs gold active state (precision/recall of active set; supersedes-link accuracy).
+- **Extractor accuracy** vs gold active state (ADR-0014): a judge maps gold requirements to
+  extracted entries; recall of the gold active set, stale leak (gold-inactive still extracted as
+  active), precision over gold-matched entries, supersedes-link accuracy. `pfm.accuracy`,
+  `analysis/extractor_accuracy.py`.
 - **Manipulation check (ADR-0013):** a no-revision control per task (`full` arm, revision turns
   removed, so X' is never revised). A pair whose X' is not followed in its control is excluded from
   the headline stale-adherence metric and reported separately. The control also gives baseline
