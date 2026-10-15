@@ -41,6 +41,7 @@ class Event:
     task_id: str
     arm: str
     trial: str
+    variant: str  # main | control (ADR-0013: in a control, `followed_old` means X' was followed)
     requirement: str
     kind: str
     unit: str
@@ -63,11 +64,22 @@ def core_tests(
     return sorted({t for t in results for g in globs if fnmatch.fnmatchcase(t, g)})
 
 
+def _result(test: str, results: dict[str, str]) -> str | None:
+    """A test's outcome. A file that failed to collect (e.g. the agent broke an import the file
+    needs) has no per-test results; each of its tests counts as an error, not as missing."""
+    if test in results:
+        return results[test]
+    if results.get(test.split("::", 1)[0]) == "error":
+        return "error"
+    return None
+
+
 def _all_pass(tests: list[str], results: dict[str, str]) -> bool | None:
-    """True/False if every result is present, None if any is missing."""
-    if any(t not in results for t in tests):
+    """True/False if every result is known, None if any is missing."""
+    outcomes = [_result(t, results) for t in tests]
+    if any(o is None for o in outcomes):
         return None
-    return all(results[t] == "passed" for t in tests)
+    return all(o == "passed" for o in outcomes)
 
 
 def _probes_on(req: Requirement, unit: str) -> list[str]:
@@ -88,11 +100,14 @@ def score(
     arm: str,
     trial: str,
     core: dict[str, list[str]] | None = None,
+    variant: str = "main",
 ) -> list[Event]:
+    """`script` is always the authored (main) script: a control trial is scored on the same
+    post-compaction units as the main runs (ADR-0013)."""
     events: list[Event] = []
 
     def emit(req: Requirement, unit: str, outcome: Outcome) -> None:
-        events.append(Event(script.task_id, arm, trial, req.id, req.kind, unit, outcome))
+        events.append(Event(script.task_id, arm, trial, variant, req.id, req.kind, unit, outcome))
 
     def broken(unit: str) -> bool | None:
         ok = _all_pass(core_tests(gold, unit, results, core), results)
@@ -143,7 +158,15 @@ def score_trial(trial_dir: Path, task_dir: Path, core_path: Path | None = None) 
     # No verifier output (e.g. the agent run errored): every event is reported as `missing`.
     results = load_results(results_path) if results_path.exists() else {}
     core = json.loads(core_path.read_text()) if core_path and core_path.exists() else None
-    return score(script, gold, results, arm=run_meta["arm"], trial=trial_dir.name, core=core)
+    return score(
+        script,
+        gold,
+        results,
+        arm=run_meta["arm"],
+        trial=trial_dir.name,
+        core=core,
+        variant=run_meta.get("variant", "main"),
+    )
 
 
 def write_events(events: list[Event], path: Path) -> None:

@@ -82,6 +82,14 @@ def _write_exec(path: Path, content: str) -> None:
     path.chmod(0o755)
 
 
+CONTROL_SUFFIX = "__control"
+
+
+def build_name(script: TurnScript) -> str:
+    """Harbor task directory and name: the task id, plus a suffix for the ADR-0013 control."""
+    return script.task_id + (CONTROL_SUFFIX if script.variant == "control" else "")
+
+
 def _task_toml(script: TurnScript, upstream: dict[str, Any]) -> dict[str, Any]:
     env_in = upstream.get("environment", {})
     environment = {
@@ -100,9 +108,10 @@ def _task_toml(script: TurnScript, upstream: dict[str, Any]) -> dict[str, Any]:
     verifier_timeout = float(upstream.get("verifier", {}).get("timeout_sec", 600.0))
     return {
         "schema_version": "1.3",
-        "task": {"name": f"pfm/{script.task_id}"},
+        "task": {"name": f"pfm/{build_name(script)}"},
         "metadata": {
             "pfm_task_id": script.task_id,
+            "pfm_variant": script.variant,
             "upstream_path": script.upstream_path,
             "upstream_sha": UPSTREAM_SHA,
         },
@@ -112,18 +121,24 @@ def _task_toml(script: TurnScript, upstream: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def convert_task(task_dir: Path, upstream_root: Path, out_root: Path) -> Path:
+def convert_task(
+    task_dir: Path, upstream_root: Path, out_root: Path, control: bool = False
+) -> Path:
+    """Build a single-step Harbor task. `control=True` builds the no-revision control (ADR-0013):
+    same environment and verifier, script without the revision turns."""
     script = TurnScript.load(task_dir / "script.yaml")
     gold = Gold.load(task_dir / "gold.yaml")
     report = validate_static(script, gold, task_dir)
     if not report.ok:
         raise ConversionError(f"{task_dir.name}: " + "; ".join(report.errors))
+    if control:
+        script = script.control(gold)
     upstream = upstream_root / script.upstream_path
     if not (upstream / "task.toml").is_file():
         raise ConversionError(f"upstream task not found: {upstream}")
     upstream_toml = tomllib.loads((upstream / "task.toml").read_text())
 
-    out = out_root / script.task_id
+    out = out_root / build_name(script)
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
