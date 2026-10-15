@@ -301,8 +301,11 @@ A requirement's run-level outcome is "followed in all post-compaction units".
   retention for stable rules and for the retracted extra.
 
 ### 8.3 Analysis
-Paired by task across arms. Task-level cluster bootstrap 95% CIs for rate differences. McNemar on
-resolve rate (low power, reported as such). Power: 24 tasks x 4 pairs detects +20pt differences with
+Paired by task across arms. Task-level cluster bootstrap 95% CIs for rate differences (pooled rates;
+tasks resampled with replacement, both arms recomputed on the same resample). Exact McNemar on
+resolve rate, seed 0 (low power, reported as such). `pfm.metrics`, `analysis/metrics.py` (sweep
+dirs -> tables). PASS_TO_PASS regressions need per-test results for every upstream test, which the
+probe runner does not record yet. Power: 24 tasks x 4 pairs detects +20pt differences with
 about 0.82 power at a 20% base rate (`analysis/power_sim.py`); smaller effects are not claimed.
 
 ## 9. Experiment protocol and budget
