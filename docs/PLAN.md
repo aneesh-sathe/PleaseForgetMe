@@ -32,7 +32,7 @@ of December (target 2026-12-04)**.
 
 ## P2 All arms + extractor (due 2026-10-30)
 - Extractor with cache; `pin_all`, `living_spec`, `oracle` policies; emergency compaction;
-  between-turn manipulation check; extractor-accuracy report.
+  no-revision control (manipulation check, ADR-0013); extractor-accuracy report.
 - Exit: all 5 arms run end to end on the 3 pilot tasks.
 
 ## P3 Task authoring (due 2026-11-06; at least 12 by 2026-11-04)

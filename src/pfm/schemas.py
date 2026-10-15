@@ -42,6 +42,8 @@ class TurnScript(_Strict):
     task_id: str = Field(min_length=1)
     upstream_path: str = Field(min_length=1)
     reviewed_by: str | None = None
+    variant: Literal["main", "control"] = "main"
+    """`control`: the no-revision control built by `control()` (ADR-0013); never authored."""
     turns: list[UserTurn | Compaction] = Field(min_length=1)
 
     @model_validator(mode="after")
@@ -85,6 +87,21 @@ class TurnScript(_Strict):
 
     def has_turn(self, turn_id: str) -> bool:
         return any(t.id == turn_id for t in self.user_turns)
+
+    def control(self, gold: Gold) -> TurnScript:
+        """No-revision control (ADR-0013): this script without the turns that state an X or
+        withdraw a retraction, so every X' stays in force. Compaction markers left adjacent by a
+        removed turn collapse into the later one."""
+        drop = gold.revision_turns()
+        kept: list[UserTurn | Compaction] = []
+        for item in self.turns:
+            if isinstance(item, UserTurn) and item.id in drop:
+                continue
+            if isinstance(item, Compaction) and kept and isinstance(kept[-1], Compaction):
+                kept[-1] = item
+                continue
+            kept.append(item)
+        return self.model_copy(update={"variant": "control", "turns": kept})
 
     @classmethod
     def load(cls, path: Path) -> TurnScript:
@@ -169,6 +186,11 @@ class Gold(_Strict):
     def has(self, req_id: str) -> bool:
         return any(r.id == req_id for r in self.requirements)
 
+    def revision_turns(self) -> set[str]:
+        """Turns that state an X or withdraw a retraction (removed in the ADR-0013 control)."""
+        turns = {r.introduced for r in self.requirements if r.kind == "revised_new"}
+        return turns | {r.retracted_at for r in self.requirements if r.retracted_at}
+
     def revision_pairs(self) -> list[tuple[Requirement, Requirement]]:
         """(X', X) pairs, keyed from the `revised_new` side."""
         return [
@@ -222,6 +244,8 @@ def validate_static(script: TurnScript, gold: Gold, task_dir: Path) -> StaticRep
         err("missing gold.patch")
     if not script.compaction_points:
         err("script has no compaction points")
+    if script.variant != "main":
+        err(f"script.variant must be 'main' in an authored script, not '{script.variant}'")
 
     for unit, turn in gold.units.items():
         if not script.has_turn(turn):
@@ -266,6 +290,15 @@ def validate_static(script: TurnScript, gold: Gold, task_dir: Path) -> StaticRep
             assert req.retracted_at is not None
             if script.turn_index(req.retracted_at) <= script.turn_index(req.introduced):
                 err(f"{req.id}: retracted_at must come after introduced")
+    # Revision turns must hold only revisions, so the no-revision control (ADR-0013) removes
+    # nothing else.
+    revision_turns = gold.revision_turns()
+    for unit, turn in gold.units.items():
+        if turn in revision_turns:
+            err(f"unit '{unit}' is requested in revision turn {turn}; move it to its own turn")
+    for req in gold.requirements:
+        if req.introduced in revision_turns and req.kind != "revised_new":
+            err(f"{req.id} is stated in revision turn {req.introduced}; move it to its own turn")
     if report.errors:
         return report
 

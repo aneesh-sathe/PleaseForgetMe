@@ -39,16 +39,17 @@ uv run pytest -m "not docker"                           # fast unit tests (what 
 uv run pytest -m docker                                 # Docker integration tests (local, $0)
 uv run pfm convert <task_id>                            # tasks/<id> -> build/harbor/<id>
 uv run pfm validate-task <task_id>                      # gold vs xprime checks in Docker
-uv run pfm run <task_id> --arm full                     # one trial via Harbor (budget-guarded)
+uv run pfm run <task_id> --arm full --seeds 1           # one trial per seed via Harbor (budget-guarded)
 uv run pfm run <task_id> --arm summary \
     --model dots-studio/dots-3-note-preview:free --provider AtlasCloud   # $0 flow check
 uv run pfm score <trial_dir> --task-id <task_id>        # label events -> runs/events.csv
 ```
 
 ## Status (update when a phase gate passes)
-P1 infra done (#1-#9), agent now stock mini-swe-agent (ADR-0011): schemas, conversion, ledger/budget,
-`full` + `summary` arms, probes, scoring, `validate-task` (with alt patches, ADR-0012), $0 Harbor
-end-to-end test. 12 DeepSWE tasks validate on main; tomlkit is reviewed, the other 11 await human
+P1 infra done (#1-#9), agent now stock mini-swe-agent (ADR-0011): schemas, conversion,
+ledger/budget, all five arms (`full`, `summary`, `pin_all`, `living_spec`, `oracle`; extractor
+with shared cache), probes, scoring, `validate-task` (with alt patches, ADR-0012), $0 Harbor
+end-to-end tests. 12 DeepSWE tasks validate on main; tomlkit is reviewed, the other 11 await human
 review (`reviewed_by`). SWE-bench Pro tasks (#26-#29) in progress. Then the paid smoke run (#13)
 and the pilot (#14).
 
@@ -60,7 +61,7 @@ provider pinned to DeepSeek. Upstream: scaleapi/SWE-Interact @ `b32f98c3`.
 
 ## Layout
 ```
-src/pfm/        schemas convert scoring validate llm config cli
+src/pfm/        schemas convert scoring validate llm config cli extract
 src/pfm/agent/  agent (scripted user) environment (Harbor transport) model (metering) policies harbor_agent
 tasks/<id>/     script.yaml gold.yaml gold.patch xprime/*.patch probes/   (authored, committed)
 tests/          unit tests (fake model, fake sandbox) + docker-marked integration tests

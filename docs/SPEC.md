@@ -54,6 +54,16 @@ output. They differ only in what the agent sees after a compaction point.
 `pin_all` and `living_spec` render the **same cached extraction** (§6), so they differ only in
 rendering. `oracle` differs from `living_spec` only in the source of the state.
 
+Implementation notes (`pfm.agent.policies`):
+- The slot is fetched lazily at compaction, so `full` and `summary` never extract.
+- `oracle` renumbers gold requirements `R1..Rn` in the order they were stated, so gold ids
+  (`X1p`, `Z1`) never reveal the design. Gold covers only scored rules, so its slot is shorter than
+  `living_spec`'s (no feature requests); it bounds rule recall, not feature recall.
+- Each compaction record in `pfm_run.json` stores the rendered slot and its entry count.
+- Seeds are explicit: `pfm run --seeds N` runs one Harbor trial per seed `0..N-1` (`--ak seed=i`),
+  so arms of a seed share an extraction and a new seed re-extracts. `oracle` reads the host-side
+  `tasks/<id>/gold.yaml` (`--ak gold_path=...`); nothing gold-derived enters the Harbor task.
+
 ## 4. System architecture
 
 ```
@@ -113,7 +123,8 @@ pfm score ──> per-event outcomes (CSV) ──> analysis/ (bootstrap, McNemar
   stock (`limits_exceeded` status). The prompt never asks the agent to keep notes on disk.
 - Documented deviations from stock: the environment reports the container's OS, not the host's
   (stock would prescribe macOS `sed -i ''` on a Mac host); stock `cost_limit` is disabled in favor
-  of pfm's `BudgetGuard`.
+  of pfm's `BudgetGuard`; compacting arms may compact mid-turn at the context ceiling (§5.4,
+  ADR-0009).
 
 ### 5.2 Compaction
 At a compaction point the message history is replaced, right before the next new-task message, with:
@@ -141,8 +152,11 @@ so stock instructions (how to work, how to submit) survive and the earlier conve
 ### 5.4 Context ceiling
 - `max_context_tokens` (default 250K) is checked against API-reported prompt tokens before each call.
 - `full`: crossing it ends the run with status `context_overflow` (reported, never silently compacted).
-- Compacted arms: crossing it before the next scripted point triggers an emergency compaction (P2),
-  logged. Expected to be rare; frequency is reported.
+- Compacted arms: crossing it before the next scripted point triggers an emergency compaction,
+  logged. It runs in stock `query()` (stock's documented hook point) before the call that would
+  cross, uses the arm's own policy, and extracts from the user turns so far (point
+  `emergency@<turn>`). The turn then continues. Compaction records carry `emergency` and
+  `at_call`; `pfm_run.json` reports `emergency_compactions`. Expected to be rare.
 
 ### 5.5 Model
 `deepseek/deepseek-v4.1-flash` via OpenRouter through stock mini-swe-agent's `LitellmModel`,
@@ -158,6 +172,11 @@ provider pinned to `DeepSeek` with `allow_fallbacks=false`, one fixed reasoning 
 - Cached by `(task, compaction_point, seed, extractor_prompt_version, model)`; all arms of a seed
   read the same cache entry. Noise seeds re-extract.
 - Extractor accuracy is measured against gold active state at each compaction point.
+- Implementation: `pfm.extract`. One metered call (purpose `extractor`, the run's model and settings,
+  no tools) on a versioned prompt (`EXTRACTOR_PROMPT_VERSION`). Malformed replies (bad JSON, unknown
+  turn ids, `supersedes` pointing at a later or missing entry) are retried up to 3 times, then the run
+  fails; failures are never cached. Cache: one JSON file per key under `runs/extract_cache/`, with a
+  per-key file lock so concurrent arms of a seed wait for one extraction.
 
 ## 7. Task authoring
 
@@ -234,7 +253,8 @@ requirements:
     retracted_at: T4
     alt_patch: alt/Z1.patch   # gold with the withdrawn extra added back (ADR-0012)
     probes: [...]             # pass when the retracted behavior is still present
-core_tests:                   # unit -> upstream test id globs; filtered to "passes under gold AND xprime"
+core_tests:                   # unit -> test id globs (upstream; authored test_core_* only where
+                              # upstream lacks coverage); filtered to "passes under gold, xprime, alt"
   to_dotted_keys: ["tests/test_convert.py::test_dotted_*"]
 ```
 Probes with a path under `probes/` are authored; others refer to upstream tests (after `test.patch`).
@@ -271,8 +291,10 @@ A requirement's run-level outcome is "followed in all post-compaction units".
 - **Resolve rate** (original verifier), **PASS_TO_PASS regressions** (`test.sh base`), broken rate,
   tokens, cost, wall time, turn-cap hits, context overflows, emergency compactions.
 - **Extractor accuracy** vs gold active state (precision/recall of active set; supersedes-link accuracy).
-- **Manipulation check:** between T3 and T4 the harness silently runs X' probes; pairs where X' was
-  never implemented are reported separately.
+- **Manipulation check (ADR-0013):** a no-revision control per task (`full` arm, revision turns
+  removed, so X' is never revised). A pair whose X' is not followed in its control is excluded from
+  the headline stale-adherence metric and reported separately. The control also gives baseline
+  retention for stable rules and for the retracted extra.
 
 ### 8.3 Analysis
 Paired by task across arms. Task-level cluster bootstrap 95% CIs for rate differences. McNemar on
@@ -286,19 +308,21 @@ about 0.82 power at a 20% base rate (`analysis/power_sim.py`); smaller effects a
 | Pilot | 3 tasks x {`full`, `summary`} | Week-2 gate: errors observable? cost per run? |
 | Main | 24 tasks x 5 arms = 120 | RQ1-3 |
 | Noise | 6 tasks x 5 arms x 2 extra seeds = 60 | Run-to-run variance |
+| Control | 24 tasks x `full` x 1 = 24 | No-revision manipulation check (ADR-0013) |
 | Reruns/dev | ~15% | Infra failures |
 
 Budget: $150 hard cap. Expected about $51 (heavy case about $118) with DeepSeek-V4.1-Flash.
 
 **Week-2 gate (2026-10-21):** continue if (a) errors appear in `summary` vs `full`, (b) measured cost
-per run keeps the full plan under $150, (c) in `full`, X' is implemented in most pairs (else C4 rule:
-counterbalance), (d) malformed tool calls are rare. Otherwise lower reasoning effort, cut tasks, switch
+per run keeps the full plan under $150, (c) in the no-revision control (ADR-0013), X' is followed in
+most pairs, (d) malformed tool calls are rare. Otherwise lower reasoning effort, cut tasks, switch
 to the fallback model, or narrow to active-requirement retention.
 
 ## 10. Threats to validity
 
-- Model prior toward the benchmark's X (DeepSWE is public). Measured by the manipulation check;
-  pre-registered rule: >20% of pairs ignore X' in `full` => add counterbalanced pairs.
+- Model prior toward the benchmark's X (DeepSWE is public). Measured by the no-revision control
+  (ADR-0013); pre-registered rule: pairs whose X' is ignored in the control are excluded from the
+  headline stale-adherence metric, and if that is >20% of pairs, stale-adherence claims are limited.
 - Agent-written notes files act as memory. Logged and reported.
 - Git history in the repo reveals earlier code. Realistic; not removed.
 - Scripted turns cannot react; incoherent continuations after failures are scored `broken`.
