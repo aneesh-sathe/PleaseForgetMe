@@ -266,6 +266,36 @@ def test_compacting_arm_end_to_end_in_harbor(tmp_path: Path, arm: str) -> None:
     assert outcomes == {"X1": "followed_new", "R1": "kept", "Z1": "dropped"}
 
 
+@pytest.mark.docker
+@pytest.mark.skipif(not docker_available(), reason="Docker daemon not running")
+def test_no_revision_control_end_to_end_in_harbor(tmp_path: Path) -> None:
+    from pfm.cli import harbor_command
+    from pfm.convert import convert_task
+    from pfm.scoring import score_trial
+
+    built = convert_task(TOY, TOY.parents[1] / "upstream", tmp_path / "build", control=True)
+    assert built.name == "toy_textkit__control"
+    write = f"cat > /app/textkit/core.py <<'EOF'\n{FINAL_CORE}\nEOF"
+    fake_path = tmp_path / "fake.json"
+    fake_path.write_text(json.dumps({"outputs": submit_each_turn(write)}))
+    cmd = harbor_command(
+        built,
+        arm="full",
+        jobs_dir=tmp_path / "jobs",
+        fake_model_script=fake_path,
+        ledger_path=tmp_path / "ledger.jsonl",
+    )
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
+    assert proc.returncode == 0, proc.stdout[-3000:] + proc.stderr[-3000:]
+    trial = next((tmp_path / "jobs").glob("*/toy_textkit__control__*"))
+    run_rec = json.loads((trial / "agent" / "pfm_run.json").read_text())
+    assert run_rec["variant"] == "control"
+    assert [t["turn_id"] for t in run_rec["turns"]] == ["T1", "T2", "T5", "T6"]  # T4 removed
+    events = score_trial(trial, TOY)
+    assert {e.variant for e in events} == {"control"}
+    assert {e.requirement for e in events} == {"X1", "R1", "Z1"}  # same units as main runs
+
+
 def run_in_thread(local_env, fn):
     """Call a sync env method from a worker thread while the loop serves Harbor calls."""
 

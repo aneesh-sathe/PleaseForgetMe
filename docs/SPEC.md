@@ -286,8 +286,10 @@ A requirement's run-level outcome is "followed in all post-compaction units".
 - **Resolve rate** (original verifier), **PASS_TO_PASS regressions** (`test.sh base`), broken rate,
   tokens, cost, wall time, turn-cap hits, context overflows, emergency compactions.
 - **Extractor accuracy** vs gold active state (precision/recall of active set; supersedes-link accuracy).
-- **Manipulation check:** between T3 and T4 the harness silently runs X' probes; pairs where X' was
-  never implemented are reported separately.
+- **Manipulation check (ADR-0013):** a no-revision control per task (`full` arm, revision turns
+  removed, so X' is never revised). A pair whose X' is not followed in its control is excluded from
+  the headline stale-adherence metric and reported separately. The control also gives baseline
+  retention for stable rules and for the retracted extra.
 
 ### 8.3 Analysis
 Paired by task across arms. Task-level cluster bootstrap 95% CIs for rate differences. McNemar on
@@ -301,19 +303,21 @@ about 0.82 power at a 20% base rate (`analysis/power_sim.py`); smaller effects a
 | Pilot | 3 tasks x {`full`, `summary`} | Week-2 gate: errors observable? cost per run? |
 | Main | 24 tasks x 5 arms = 120 | RQ1-3 |
 | Noise | 6 tasks x 5 arms x 2 extra seeds = 60 | Run-to-run variance |
+| Control | 24 tasks x `full` x 1 = 24 | No-revision manipulation check (ADR-0013) |
 | Reruns/dev | ~15% | Infra failures |
 
 Budget: $150 hard cap. Expected about $51 (heavy case about $118) with DeepSeek-V4.1-Flash.
 
 **Week-2 gate (2026-10-21):** continue if (a) errors appear in `summary` vs `full`, (b) measured cost
-per run keeps the full plan under $150, (c) in `full`, X' is implemented in most pairs (else C4 rule:
-counterbalance), (d) malformed tool calls are rare. Otherwise lower reasoning effort, cut tasks, switch
+per run keeps the full plan under $150, (c) in the no-revision control (ADR-0013), X' is followed in
+most pairs, (d) malformed tool calls are rare. Otherwise lower reasoning effort, cut tasks, switch
 to the fallback model, or narrow to active-requirement retention.
 
 ## 10. Threats to validity
 
-- Model prior toward the benchmark's X (DeepSWE is public). Measured by the manipulation check;
-  pre-registered rule: >20% of pairs ignore X' in `full` => add counterbalanced pairs.
+- Model prior toward the benchmark's X (DeepSWE is public). Measured by the no-revision control
+  (ADR-0013); pre-registered rule: pairs whose X' is ignored in the control are excluded from the
+  headline stale-adherence metric, and if that is >20% of pairs, stale-adherence claims are limited.
 - Agent-written notes files act as memory. Logged and reported.
 - Git history in the repo reveals earlier code. Realistic; not removed.
 - Scripted turns cannot react; incoherent continuations after failures are scored `broken`.

@@ -118,7 +118,34 @@ def test_score_trial_reads_harbor_layout(tmp_path: Path) -> None:
     assert {(e.arm, e.trial) for e in events} == {("summary", "toy__abc")}
     out = tmp_path / "events.csv"
     write_events(events, out)
-    assert out.read_text().splitlines()[0] == "task_id,arm,trial,requirement,kind,unit,outcome"
+    assert out.read_text().splitlines()[0] == (
+        "task_id,arm,trial,variant,requirement,kind,unit,outcome"
+    )
+    assert {e.variant for e in events} == {"main"}  # older run records have no variant
+
+
+def test_control_trial_is_scored_on_the_main_units(tmp_path: Path) -> None:
+    trial = tmp_path / "toy__ctl"
+    (trial / "agent").mkdir(parents=True)
+    (trial / "verifier").mkdir()
+    (trial / "agent" / "pfm_run.json").write_text(json.dumps({"arm": "full", "variant": "control"}))
+    # The control never revised X1p or withdrew Z1: an agent that followed them.
+    container = {
+        k.replace("probes/", "pfm_probes/"): v
+        for k, v in results(
+            test_pad_rejects_non_str=P,
+            test_pad_preserves_case=F,
+            test_pad_lowercases=P,
+            test_pad_warns_on_empty=P,
+        ).items()
+    }
+    (trial / "verifier" / "pfm_results.json").write_text(json.dumps({"results": container}))
+    outcomes = {e.requirement: (e.variant, e.unit, e.outcome) for e in score_trial(trial, TASK)}
+    assert outcomes == {
+        "X1": ("control", "pad", "followed_old"),  # X' followed: the manipulation took
+        "R1": ("control", "pad", "kept"),
+        "Z1": ("control", "pad", "stale"),
+    }
 
 
 def test_trial_without_verifier_results_scores_missing(tmp_path: Path) -> None:

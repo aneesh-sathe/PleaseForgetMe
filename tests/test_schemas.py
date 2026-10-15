@@ -164,3 +164,50 @@ def test_gold_active_state(raw, upto: str, expected: list[str]) -> None:
 def test_revision_pairs(raw) -> None:
     _, gold = build(*raw)
     assert [(old.id, new.id) for old, new in gold.revision_pairs()] == [("X1p", "X1")]
+
+
+def test_control_drops_revision_turns_and_collapses_markers() -> None:
+    script = TurnScript.load(TOY / "script.yaml")
+    gold = Gold.load(TOY / "gold.yaml")
+    assert gold.revision_turns() == {"T4"}
+    control = script.control(gold)
+    assert control.variant == "control"
+    assert [t.id for t in control.user_turns] == ["T1", "T2", "T5", "T6"]
+    assert [p.name for p in control.compaction_points] == ["mid", "post"]
+    assert TurnScript.from_wire(control.to_wire()) == control
+
+
+def test_control_collapses_adjacent_markers() -> None:
+    script = TurnScript.model_validate(
+        {
+            "task_id": "t",
+            "upstream_path": "t",
+            "turns": [
+                {"id": "T1", "user": "a"},
+                {"compact": "mid"},
+                {"id": "T4", "user": "revise"},
+                {"compact": "post"},
+                {"id": "T6", "user": "b"},
+            ],
+        }
+    )
+    gold = Gold.load(TOY / "gold.yaml")  # X1 is introduced at T4
+    control = script.control(gold)
+    assert [t.id for t in control.user_turns] == ["T1", "T6"]
+    assert [(p.name, p.after_turn) for p in control.compaction_points] == [("post", "T1")]
+
+
+def test_revision_turns_must_hold_only_revisions(task_dir: Path) -> None:
+    task = task_dir
+    gold_path = task / "gold.yaml"
+    gold_path.write_text(gold_path.read_text().replace("pad: T6", "pad: T4"))
+    report = validate_static(TurnScript.load(task / "script.yaml"), Gold.load(gold_path), task)
+    assert any("requested in revision turn T4" in e for e in report.errors)
+
+
+def test_authored_script_must_be_main(task_dir: Path) -> None:
+    task = task_dir
+    path = task / "script.yaml"
+    path.write_text(path.read_text().replace("reviewed_by: aneesh-sathe", "variant: control"))
+    report = validate_static(TurnScript.load(path), Gold.load(task / "gold.yaml"), task)
+    assert any("script.variant must be 'main'" in e for e in report.errors)

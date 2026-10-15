@@ -250,6 +250,7 @@ class PfmAgent(BaseAgent):
         record = {
             "run_id": run_id,
             "arm": opts.arm,
+            "variant": script.variant,
             "task_id": script.task_id,
             "status": status,
             "exit_status": exit_status,
@@ -272,6 +273,12 @@ class PfmAgent(BaseAgent):
         context.n_cache_tokens = ledger.run_usage.cached_tokens
         context.n_output_tokens = ledger.run_usage.output_tokens
         context.cost_usd = ledger.run_usage.cost_usd
-        context.metadata = {"arm": opts.arm, "seed": cfg.seed, "status": status, "run_id": run_id}
+        context.metadata = {
+            "arm": opts.arm,
+            "variant": script.variant,
+            "seed": cfg.seed,
+            "status": status,
+            "run_id": run_id,
+        }
         if status == "error":
             raise RuntimeError(f"pfm run failed: {error or exit_status}")
