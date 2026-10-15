@@ -64,11 +64,22 @@ def core_tests(
     return sorted({t for t in results for g in globs if fnmatch.fnmatchcase(t, g)})
 
 
+def _result(test: str, results: dict[str, str]) -> str | None:
+    """A test's outcome. A file that failed to collect (e.g. the agent broke an import the file
+    needs) has no per-test results; each of its tests counts as an error, not as missing."""
+    if test in results:
+        return results[test]
+    if results.get(test.split("::", 1)[0]) == "error":
+        return "error"
+    return None
+
+
 def _all_pass(tests: list[str], results: dict[str, str]) -> bool | None:
-    """True/False if every result is present, None if any is missing."""
-    if any(t not in results for t in tests):
+    """True/False if every result is known, None if any is missing."""
+    outcomes = [_result(t, results) for t in tests]
+    if any(o is None for o in outcomes):
         return None
-    return all(results[t] == "passed" for t in tests)
+    return all(o == "passed" for o in outcomes)
 
 
 def _probes_on(req: Requirement, unit: str) -> list[str]:
