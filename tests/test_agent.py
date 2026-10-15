@@ -11,10 +11,11 @@ from minisweagent.models.test_models import make_toolcall_output
 
 from pfm.agent.agent import ScriptedUserAgent, ScriptState
 from pfm.agent.environment import HarborMiniEnvironment
-from pfm.agent.harbor_agent import build_agent
+from pfm.agent.harbor_agent import build_agent, fake_model_key
 from pfm.config import RunConfig
+from pfm.extract import CacheKey, ExtractionCache
 from pfm.llm import UsageLedger
-from pfm.schemas import TurnScript
+from pfm.schemas import Gold, TurnScript
 
 TOY = Path(__file__).parent / "fixtures" / "tasks" / "toy_textkit"
 SUBMIT = "echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT"
@@ -28,9 +29,15 @@ def bash(command: str, n: int) -> dict:
 
 
 def run(
-    local_env, tmp_path: Path, arm: str, outputs: list[dict], summaries=None
+    local_env,
+    tmp_path: Path,
+    arm: str,
+    outputs: list[dict],
+    summaries=None,
+    extractions=None,
+    gold=None,
 ) -> tuple[ScriptedUserAgent, dict]:
-    cfg = RunConfig(ledger_path=tmp_path / "ledger.jsonl")
+    cfg = RunConfig(ledger_path=tmp_path / "ledger.jsonl", extract_cache_dir=tmp_path / "cache")
     script = TurnScript.load(TOY / "script.yaml")
     ledger = UsageLedger(cfg.ledger_path, "run", cfg)
 
@@ -45,6 +52,8 @@ def run(
             str(local_env.root),
             outputs,
             summaries,
+            extractions,
+            gold,
         )
         info = await asyncio.to_thread(agent.run_script, script)
         return agent, info
@@ -108,6 +117,87 @@ def test_summary_arm_compacts_before_new_task(local_env, tmp_path: Path) -> None
             assert m["tool_call_id"] in called
 
 
+MID_EXTRACTION = {
+    "requirements": [
+        {"id": "R1", "text": "Raise TypeError on non-str input.", "turn": "T1"},
+        {"id": "R2", "text": "Return lowercase output.", "turn": "T1"},
+        {"id": "R3", "text": "Warn on empty input.", "turn": "T1"},
+    ]
+}
+POST_EXTRACTION = {
+    "requirements": [
+        *MID_EXTRACTION["requirements"][:2],
+        {"id": "R3", "text": "Warn on empty input.", "turn": "T1", "retracted": True},
+        {"id": "R4", "text": "Preserve the input's case.", "turn": "T4", "supersedes": ["R2"]},
+    ]
+}
+EXTRACTIONS = [json.dumps(MID_EXTRACTION), json.dumps(POST_EXTRACTION)]
+
+
+def test_living_spec_arm_puts_active_requirements_in_the_instance_message(
+    local_env, tmp_path: Path
+) -> None:
+    agent, info = run(
+        local_env,
+        tmp_path,
+        "living_spec",
+        submit_each_turn("true"),
+        ["SUM-MID", "SUM-POST"],
+        list(EXTRACTIONS),
+    )
+    assert info["exit_status"] == "Submitted"
+    instance = agent.messages[1]["content"]
+    assert "SUM-POST" in instance
+    assert "Please solve this issue" in instance  # stock instructions kept
+    block = instance.split("<requirements>\n", 1)[1]
+    assert "- [R4] (stated in T4) Preserve the input's case. [replaces R2]" in block
+    assert "lowercase" not in block  # superseded: hidden from living_spec
+    assert "Warn on empty" not in block  # retracted
+    post = state(agent).compactions[1]
+    assert post["slot_entries"] == 2
+    assert post["slot"] in instance
+    # The extraction is cached per point under a fake key, so a real model never reuses it.
+    cache = ExtractionCache(tmp_path / "cache")
+    key = CacheKey("toy_textkit", "post", 0, fake_model_key(EXTRACTIONS))
+    assert cache.get(key) is not None
+
+
+def test_pin_all_arm_shows_every_requirement_with_status(local_env, tmp_path: Path) -> None:
+    agent, _ = run(
+        local_env,
+        tmp_path,
+        "pin_all",
+        submit_each_turn("true"),
+        ["SUM-MID", "SUM-POST"],
+        list(EXTRACTIONS),
+    )
+    block = agent.messages[1]["content"].split("<requirements>\n", 1)[1]
+    assert "Return lowercase output. [SUPERSEDED by R4]" in block
+    assert "Warn on empty input. [RETRACTED]" in block
+
+
+def test_oracle_arm_renders_gold_active_state(local_env, tmp_path: Path) -> None:
+    gold = Gold.load(TOY / "gold.yaml")
+    agent, info = run(
+        local_env, tmp_path, "oracle", submit_each_turn("true"), ["SUM-MID", "SUM-POST"], None, gold
+    )
+    assert info["exit_status"] == "Submitted"
+    block = agent.messages[1]["content"].split("<requirements>\n", 1)[1]
+    assert "- [R4] (stated in T4) Helpers preserve the input's case. [replaces R2]" in block
+    assert "lowercase" not in block
+
+
+def test_oracle_arm_without_gold_fails_before_running(local_env, tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="oracle arm needs"):
+        run(local_env, tmp_path, "oracle", submit_each_turn("true"), ["S1", "S2"])
+    assert not (local_env.root / "out.txt").exists()
+
+
+def test_fake_run_never_falls_back_to_a_real_extractor(local_env, tmp_path: Path) -> None:
+    with pytest.raises(RuntimeError, match="needs 'extractions'"):
+        run(local_env, tmp_path, "living_spec", submit_each_turn("true"), ["S1", "S2"])
+
+
 def test_container_os_is_reported_not_host(local_env, tmp_path: Path) -> None:
     import platform
 
@@ -133,29 +223,43 @@ def docker_available() -> bool:
 
 @pytest.mark.docker
 @pytest.mark.skipif(not docker_available(), reason="Docker daemon not running")
-def test_summary_arm_end_to_end_in_harbor(tmp_path: Path) -> None:
+@pytest.mark.parametrize("arm", ["summary", "living_spec", "oracle"])
+def test_compacting_arm_end_to_end_in_harbor(tmp_path: Path, arm: str) -> None:
     from pfm.cli import harbor_command
     from pfm.convert import convert_task
     from pfm.scoring import score_trial
 
     built = convert_task(TOY, TOY.parents[1] / "upstream", tmp_path / "build")
     write = f"cat > /app/textkit/core.py <<'EOF'\n{FINAL_CORE}\nEOF"
-    fake = {"outputs": submit_each_turn(write), "summaries": ["SUM-MID", "SUM-POST"]}
+    fake = {
+        "outputs": submit_each_turn(write),
+        "summaries": ["SUM-MID", "SUM-POST"],
+        "extractions": EXTRACTIONS,
+    }
     fake_path = tmp_path / "fake.json"
     fake_path.write_text(json.dumps(fake))
+    config = tmp_path / "config.yaml"
+    config.write_text(f"extract_cache_dir: {tmp_path / 'cache'}\n")
     cmd = harbor_command(
         built,
-        arm="summary",
+        arm=arm,
         jobs_dir=tmp_path / "jobs",
         fake_model_script=fake_path,
         ledger_path=tmp_path / "ledger.jsonl",
+        seed=3,
+        gold_path=TOY / "gold.yaml" if arm == "oracle" else None,
+        config_path=config,
     )
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
     assert proc.returncode == 0, proc.stdout[-3000:] + proc.stderr[-3000:]
     trial = next((tmp_path / "jobs").glob("*/toy_textkit__*"))
     run_rec = json.loads((trial / "agent" / "pfm_run.json").read_text())
     assert run_rec["status"] == "completed", run_rec
+    assert run_rec["arm"] == arm
+    assert run_rec["config"]["seed"] == 3
     assert [c["name"] for c in run_rec["compactions"]] == ["mid", "post"]
+    if arm != "summary":
+        assert "preserve the input's case" in run_rec["compactions"][1]["slot"].lower()
     assert (trial / "agent" / "mini_trajectory.json").exists()
     assert (trial / "verifier" / "reward.txt").read_text().strip() == "1"
     outcomes = {e.requirement: e.outcome for e in score_trial(trial, TOY)}

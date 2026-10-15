@@ -55,4 +55,6 @@ class RunConfig(BaseModel):
     ledger_path: Path = Path("runs/ledger.jsonl")
 
     # Requirement extraction cache, shared by every arm of a seed (SPEC §6, ADR-0006)
+    seed: int = 0
+    """Noise-seed index. Arms of one seed share an extraction; another seed re-extracts."""
     extract_cache_dir: Path = Path("runs/extract_cache")

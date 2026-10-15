@@ -83,14 +83,17 @@ def harbor_command(
     fake_model_script: Path | None = None,
     ledger_path: Path | None = None,
     env_file: Path | None = None,
-    n_attempts: int = 1,
+    seed: int = 0,
+    gold_path: Path | None = None,
+    config_path: Path | None = None,
     agent_import_path: str = AGENT_IMPORT_PATH,
 ) -> list[str]:
-    """The `harbor run` invocation for one task and arm (SPEC §4)."""
+    """The `harbor run` invocation for one task, arm, and seed (SPEC §4). One attempt per call:
+    the seed is passed explicitly because arms of a seed share an extraction (ADR-0006)."""
     harbor = Path(sys.executable).with_name("harbor")
     cmd = [str(harbor if harbor.exists() else "harbor"), "run", "-p", str(task_path)]
     cmd += ["-a", agent_import_path, "-e", "docker", "-o", str(jobs_dir), "--yes"]
-    cmd += ["-k", str(n_attempts), "--ak", f"arm={arm}"]
+    cmd += ["-k", "1", "--ak", f"arm={arm}", "--ak", f"seed={seed}"]
     if model:
         cmd += ["-m", model]
     if provider:
@@ -99,6 +102,10 @@ def harbor_command(
         cmd += ["--ak", f"fake_model_script={fake_model_script.resolve()}"]
     if ledger_path:
         cmd += ["--ak", f"ledger_path={ledger_path.resolve()}"]
+    if gold_path:
+        cmd += ["--ak", f"gold_path={gold_path.resolve()}"]
+    if config_path:
+        cmd += ["--ak", f"config={config_path.resolve()}"]
     if env_file and env_file.exists():
         cmd += ["--env-file", str(env_file)]
     return cmd
@@ -110,29 +117,34 @@ def run(
     arm: Annotated[str, typer.Option(help="full | summary | pin_all | living_spec | oracle")],
     model: Annotated[str | None, typer.Option(help="OpenRouter model id")] = None,
     provider: Annotated[str | None, typer.Option(help="Pinned OpenRouter provider(s)")] = None,
-    n_attempts: Annotated[int, typer.Option(help="Seeds (Harbor attempts)")] = 1,
+    seeds: Annotated[int, typer.Option(help="Noise seeds 0..N-1, one Harbor trial each")] = 1,
     fake_model_script: Annotated[Path | None, typer.Option(help="$0 scripted model")] = None,
     tasks_dir: Annotated[Path, typer.Option()] = TASKS_DIR,
     upstream: Annotated[Path, typer.Option()] = UPSTREAM_DIR,
     build: Annotated[Path, typer.Option()] = BUILD_DIR,
     jobs_dir: Annotated[Path, typer.Option()] = Path("runs/jobs"),
 ) -> None:
-    """Convert a task and run one Harbor trial per attempt with PfmAgent (budget-guarded)."""
+    """Convert a task and run one Harbor trial per seed with PfmAgent (budget-guarded)."""
     from pfm.convert import convert_task
 
     task_path = convert_task(tasks_dir / task_id, upstream, build)
-    cmd = harbor_command(
-        task_path,
-        arm=arm,
-        jobs_dir=jobs_dir,
-        model=model,
-        provider=provider,
-        fake_model_script=fake_model_script,
-        env_file=Path(".env"),
-        n_attempts=n_attempts,
-    )
-    typer.echo(" ".join(cmd))
-    raise typer.Exit(subprocess.run(cmd).returncode)
+    gold_path = tasks_dir / task_id / "gold.yaml" if arm == "oracle" else None  # host-side only
+    code = 0
+    for seed in range(seeds):
+        cmd = harbor_command(
+            task_path,
+            arm=arm,
+            jobs_dir=jobs_dir,
+            model=model,
+            provider=provider,
+            fake_model_script=fake_model_script,
+            env_file=Path(".env"),
+            seed=seed,
+            gold_path=gold_path,
+        )
+        typer.echo(" ".join(cmd))
+        code = max(code, subprocess.run(cmd).returncode)
+    raise typer.Exit(code)
 
 
 @app.command()

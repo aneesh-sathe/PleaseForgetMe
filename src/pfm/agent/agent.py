@@ -44,7 +44,8 @@ class ScriptState:
     pending_point: CompactionPoint | None = None
 
 
-Compactor = Callable[[list[dict], CompactionPoint], list[dict]]
+Compactor = Callable[[list[dict], CompactionPoint], tuple[list[dict], dict[str, Any]]]
+"""(messages, point) -> (compacted messages, what the policy rendered, saved with the record)."""
 
 
 class ScriptedUserAgent(InteractiveAgent):
@@ -92,13 +93,14 @@ class ScriptedUserAgent(InteractiveAgent):
             point, state.pending_point = state.pending_point, None
             if self.compactor is not None:
                 before = len(self.messages)
-                self.messages = self.compactor(self.messages, point)
+                self.messages, log = self.compactor(self.messages, point)
                 state.compactions.append(
                     {
                         "name": point.name,
                         "after_turn": point.after_turn,
                         "messages_before": before,
                         "messages_after": len(self.messages),
+                        **log,
                     }
                 )
         return super().add_messages(*messages)
