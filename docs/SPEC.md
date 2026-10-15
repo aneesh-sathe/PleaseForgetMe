@@ -249,7 +249,8 @@ requirements:
     retracted_at: T4
     alt_patch: alt/Z1.patch   # gold with the withdrawn extra added back (ADR-0012)
     probes: [...]             # pass when the retracted behavior is still present
-core_tests:                   # unit -> upstream test id globs; filtered to "passes under gold AND xprime"
+core_tests:                   # unit -> test id globs (upstream; authored test_core_* only where
+                              # upstream lacks coverage); filtered to "passes under gold, xprime, alt"
   to_dotted_keys: ["tests/test_convert.py::test_dotted_*"]
 ```
 Probes with a path under `probes/` are authored; others refer to upstream tests (after `test.patch`).
