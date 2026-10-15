@@ -1,0 +1,13 @@
+# Week-2 pilot (SPEC §9, #14): 3 pilot tasks x {full, summary}, plus the no-revision control per
+# task for gate (c) (ADR-0013). Tasks must be reviewed and validated first.
+#   uv run pfm sweep sweeps/pilot.yaml --dry-run
+name: pilot
+tasks:
+  - deepswe_tomlkit-toml-table-converters
+  - deepswe_httpx-streaming-json-iteration
+  - deepswe_sqlite-utils-safe-import-checkpoints
+arms: [full, summary]
+seeds: 1
+control: true
+parallel: 2
+budget_usd: 6.0

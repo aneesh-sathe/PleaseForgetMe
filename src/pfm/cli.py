@@ -8,6 +8,7 @@ from typing import Annotated
 import typer
 
 from pfm import __version__
+from pfm.config import RunConfig
 
 app = typer.Typer(help="Forget-Me-Now experiment harness.", no_args_is_help=True)
 
@@ -154,6 +155,73 @@ def run(
         typer.echo(" ".join(cmd))
         code = max(code, subprocess.run(cmd).returncode)
     raise typer.Exit(code)
+
+
+@app.command()
+def sweep(
+    spec_path: Path,
+    dry_run: Annotated[bool, typer.Option(help="Print the plan and projected cost only")] = False,
+    allow_partial: Annotated[
+        bool, typer.Option(help="Start even if the projection exceeds a budget")
+    ] = False,
+    tasks_dir: Annotated[Path, typer.Option()] = TASKS_DIR,
+    upstream: Annotated[Path, typer.Option()] = UPSTREAM_DIR,
+    validation: Annotated[Path, typer.Option()] = VALIDATION_DIR,
+) -> None:
+    """Run a sweep spec (tasks x arms x seeds, plus controls) with resume and budget (SPEC §9)."""
+    from pfm.convert import convert_task
+    from pfm.scoring import CORE_FILE, score_trial, write_events
+    from pfm.sweep import (
+        RETRIED,
+        STATE_FILE,
+        SWEEPS_DIR,
+        SweepSpec,
+        SweepState,
+        harbor_runner,
+        plan,
+        project,
+        resolve_tasks,
+        run_sweep,
+    )
+
+    spec = SweepSpec.load(spec_path)
+    cfg = RunConfig.model_validate({"model": spec.model} if spec.model else {})
+    tasks = resolve_tasks(spec, tasks_dir)
+    unvalidated = [t for t in tasks if not (validation / t / CORE_FILE).is_file()]
+    if unvalidated:
+        raise typer.BadParameter(f"run `pfm validate-task` first for: {', '.join(unvalidated)}")
+    sweep_dir = SWEEPS_DIR / spec.name
+    trials = plan(spec, tasks)
+    state = SweepState(sweep_dir / STATE_FILE)
+    projection = project(spec, trials, state, cfg)
+    for line in projection.lines():
+        typer.echo(line)
+    if dry_run:
+        raise typer.Exit(0)
+    if not projection.fits and not allow_partial:
+        typer.echo("projection exceeds a budget; raise budget_usd or pass --allow-partial")
+        raise typer.Exit(1)
+
+    build = sweep_dir / "build"
+    variants = {(t.task_id, t.variant) for t in trials}
+    task_paths = {
+        (task, variant): convert_task(tasks_dir / task, upstream, build, variant == "control")
+        for task, variant in sorted(variants)
+    }
+    runner = harbor_runner(spec, task_paths, tasks_dir, Path(".env"))
+    stop = run_sweep(spec, trials, state, cfg, runner, sweep_dir, typer.echo)
+    typer.echo(f"stopped: {stop}")
+
+    events = []
+    for trial in trials:
+        r = state.results.get(trial.key)
+        if r is None or r.status in RETRIED or r.trial_dir is None:
+            continue
+        core = validation / trial.task_id / CORE_FILE
+        events += score_trial(Path(r.trial_dir), tasks_dir / trial.task_id, core)
+    write_events(events, sweep_dir / "events.csv")
+    typer.echo(f"{len(events)} events -> {sweep_dir / 'events.csv'}")
+    raise typer.Exit(0 if stop == "done" else 2)
 
 
 @app.command()

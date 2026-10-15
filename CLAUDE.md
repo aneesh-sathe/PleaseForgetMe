@@ -43,6 +43,8 @@ uv run pfm run <task_id> --arm full --seeds 1           # one trial per seed via
 uv run pfm run <task_id> --arm summary \
     --model dots-studio/dots-3-note-preview:free --provider AtlasCloud   # $0 flow check
 uv run pfm score <trial_dir> --task-id <task_id>        # label events -> runs/events.csv
+uv run pfm sweep sweeps/pilot.yaml --dry-run            # plan + projected cost; drop --dry-run to run
+                                                        # (resumable: finished trials never rerun)
 ```
 
 ## Status (update when a phase gate passes)
@@ -61,11 +63,12 @@ provider pinned to DeepSeek. Upstream: scaleapi/SWE-Interact @ `b32f98c3`.
 
 ## Layout
 ```
-src/pfm/        schemas convert scoring validate llm config cli extract
+src/pfm/        schemas convert scoring validate llm config cli extract accuracy sweep
 src/pfm/agent/  agent (scripted user) environment (Harbor transport) model (metering) policies harbor_agent
 tasks/<id>/     script.yaml gold.yaml gold.patch xprime/*.patch probes/   (authored, committed)
 tests/          unit tests (fake model, fake sandbox) + docker-marked integration tests
-analysis/       power simulation, notebooks, small summary tables
+analysis/       power simulation, extractor accuracy, notebooks, small summary tables
+sweeps/         sweep specs (tasks x arms x seeds, budget) for `pfm sweep`
 docs/           SPEC.md PLAN.md decisions/
 .cache/ build/ runs/                                                       (gitignored)
 ```
