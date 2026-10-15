@@ -11,6 +11,10 @@ injects as `The user added a new task: <text>`. We change exactly two things:
    appends the submit call's tool result after (1) returns, which would otherwise leave a tool
    result without its call in the compacted history.
 
+Safety net (ADR-0009): `query`, stock's documented hook point, compacts a compacting arm once more
+when the prompt would cross the context ceiling mid-turn (an emergency compaction, logged). The
+full arm has no compactor; its model call stops the run as `context_overflow` instead.
+
 Run with stock `mini.yaml` in `yolo` mode (no confirmations) and stock `confirm_exit: true`.
 """
 
@@ -21,6 +25,7 @@ from typing import Any
 from jinja2 import StrictUndefined, Template
 from minisweagent.agents.interactive import InteractiveAgent
 
+from pfm.agent.model import estimate_prompt_tokens
 from pfm.schemas import Compaction, CompactionPoint, TurnScript, UserTurn
 
 NEW_TASK_TYPE = "UserNewTask"
@@ -44,13 +49,21 @@ class ScriptState:
     pending_point: CompactionPoint | None = None
 
 
-Compactor = Callable[[list[dict], CompactionPoint], list[dict]]
+Compactor = Callable[[list[dict], CompactionPoint], tuple[list[dict], dict[str, Any]]]
+"""(messages, point) -> (compacted messages, what the policy rendered, saved with the record)."""
 
 
 class ScriptedUserAgent(InteractiveAgent):
-    def __init__(self, *args: Any, compactor: Compactor | None = None, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        *args: Any,
+        compactor: Compactor | None = None,
+        context_ceiling: int | None = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(*args, **kwargs)
         self.compactor = compactor
+        self.context_ceiling = context_ceiling
         self.script_state: ScriptState | None = None
 
     def render_instance(self, task: str) -> dict:
@@ -91,14 +104,37 @@ class ScriptedUserAgent(InteractiveAgent):
         if is_new_task and state is not None and state.pending_point is not None:
             point, state.pending_point = state.pending_point, None
             if self.compactor is not None:
-                before = len(self.messages)
-                self.messages = self.compactor(self.messages, point)
-                state.compactions.append(
-                    {
-                        "name": point.name,
-                        "after_turn": point.after_turn,
-                        "messages_before": before,
-                        "messages_after": len(self.messages),
-                    }
-                )
+                self._compact(point, emergency=False)
         return super().add_messages(*messages)
+
+    # -- emergency compaction at the context ceiling (ADR-0009) --------------------------------
+    def query(self) -> dict:
+        state = self.script_state
+        if (
+            self.compactor is not None
+            and self.context_ceiling is not None
+            and state is not None
+            and estimate_prompt_tokens(self.messages) > self.context_ceiling
+        ):
+            # The extraction for this point covers the user turns so far, current one included.
+            turn = state.turns[-1].turn_id
+            self._compact(CompactionPoint(f"emergency@{turn}", len(state.turns), turn), True)
+        return super().query()
+
+    def _compact(self, point: CompactionPoint, emergency: bool) -> None:
+        state = self.script_state
+        assert self.compactor is not None
+        assert state is not None
+        before = len(self.messages)
+        self.messages, log = self.compactor(self.messages, point)
+        state.compactions.append(
+            {
+                "name": point.name,
+                "after_turn": point.after_turn,
+                "emergency": emergency,
+                "at_call": self.n_calls,
+                "messages_before": before,
+                "messages_after": len(self.messages),
+                **log,
+            }
+        )

@@ -1,16 +1,21 @@
+from pathlib import Path
+
 import pytest
 
 from pfm.agent.policies import (
     SLOT_HEADER,
     SUMMARY_PREFIX,
     CompactionContext,
+    RequirementView,
     SlotEntry,
     compacted_task,
     get_policy,
+    gold_slot_entries,
     render_slot,
 )
 from pfm.config import RunConfig
-from pfm.schemas import CompactionPoint
+from pfm.extract import RequirementState
+from pfm.schemas import CompactionPoint, Gold, TurnScript
 
 SYSTEM = {"role": "system", "content": "stock system"}
 HISTORY = [
@@ -77,3 +82,111 @@ def test_render_slot_marks_status_and_links() -> None:
 def test_unknown_arm_is_rejected() -> None:
     with pytest.raises(ValueError, match="unknown arm 'nope'"):
         get_policy("nope")
+
+
+# --- slot arms (pin_all, living_spec, oracle) ------------------------------------------------
+TOY = Path(__file__).parent / "fixtures" / "tasks" / "toy_textkit"
+EXTRACTED = RequirementState.model_validate(
+    {
+        "requirements": [
+            {"id": "R1", "text": "Raise TypeError on non-str input.", "turn": "T1"},
+            {"id": "R2", "text": "Return lowercase output.", "turn": "T1"},
+            {"id": "R3", "text": "Warn on empty input.", "turn": "T1", "retracted": True},
+            {"id": "R4", "text": "Preserve the input's case.", "turn": "T4", "supersedes": ["R2"]},
+        ]
+    }
+)
+
+
+def slot_ctx(views: list[str], gold_entries=None, **cfg_kwargs) -> CompactionContext:
+    calls: list[int] = []
+    c = ctx(["S1"], calls, **cfg_kwargs)
+
+    def requirements(view: RequirementView) -> list[SlotEntry]:
+        views.append(view)
+        if view == "gold":
+            return gold_entries or []
+        return EXTRACTED.slot_entries(view)
+
+    c.requirements = requirements
+    c.log["summary_caps"] = calls
+    return c
+
+
+def slot_lines(out: list[dict]) -> list[str]:
+    content = out[1]["content"]
+    block = content.split("<requirements>\n", 1)[1].split("\n</requirements>", 1)[0]
+    return block.splitlines()[1:]  # without the header
+
+
+def test_pin_all_is_a_superset_of_living_spec_from_one_extraction() -> None:
+    pin, live = [], []
+    pin_out = get_policy("pin_all").compact(HISTORY, slot_ctx(pin))
+    live_out = get_policy("living_spec").compact(HISTORY, slot_ctx(live))
+    assert (pin, live) == (["all"], ["active"])
+    pin_lines, live_lines = slot_lines(pin_out), slot_lines(live_out)
+    assert set(live_lines) <= set(pin_lines)
+    assert live_lines == [
+        "- [R1] (stated in T1) Raise TypeError on non-str input.",
+        "- [R4] (stated in T4) Preserve the input's case. [replaces R2]",
+    ]
+    assert "- [R2] (stated in T1) Return lowercase output. [SUPERSEDED by R4]" in pin_lines
+    assert "- [R3] (stated in T1) Warn on empty input. [RETRACTED]" in pin_lines
+
+
+def test_slot_arms_cap_summary_at_b_sum_and_slot_at_b_slot() -> None:
+    views: list[str] = []
+    c = slot_ctx(views, b_sum=100, b_slot=20)
+    out = get_policy("pin_all").compact(HISTORY, c)
+    assert c.log["summary_caps"] == [100]  # slot arms get B_sum; summary-only gets B_sum + B_slot
+    slot = c.log["slot"]
+    assert len(slot) <= 20 * 4 + len("\n[truncated: 9999 characters omitted]")
+    assert "[truncated:" in slot
+    assert out[0] == SYSTEM
+    assert out[1]["content"].startswith(f"Please solve this issue: {SUMMARY_PREFIX}\n\nS1\n\n")
+    assert c.log["slot_entries"] == 4
+
+
+def test_slot_arm_without_requirement_source_fails() -> None:
+    with pytest.raises(ValueError, match="needs a requirement source"):
+        get_policy("living_spec").compact(HISTORY, ctx(["S1"], []))
+
+
+def test_summary_arm_never_asks_for_requirements() -> None:
+    views: list[str] = []
+    get_policy("summary").compact(HISTORY, slot_ctx(views))
+    assert views == []
+
+
+def toy_gold() -> tuple[TurnScript, Gold]:
+    return TurnScript.load(TOY / "script.yaml"), Gold.load(TOY / "gold.yaml")
+
+
+def test_gold_entries_are_active_state_with_neutral_ids() -> None:
+    script, gold = toy_gold()
+    post = gold_slot_entries(script, gold, "T5")
+    assert [(e.id, e.text, e.turn, e.supersedes) for e in post] == [
+        ("R1", "Every helper raises TypeError on non-str input.", "T1", ()),
+        ("R4", "Helpers preserve the input's case.", "T4", ("R2",)),
+    ]
+    mid = gold_slot_entries(script, gold, "T2")
+    assert [e.text for e in mid] == [
+        "Every helper raises TypeError on non-str input.",
+        "Helpers return lowercase output.",
+        "Helpers log a warning on empty input.",
+    ]
+
+
+def test_oracle_renders_gold_like_living_spec() -> None:
+    script, gold = toy_gold()
+    views: list[str] = []
+    out = get_policy("oracle").compact(
+        HISTORY, slot_ctx(views, gold_slot_entries(script, gold, "T5"))
+    )
+    assert views == ["gold"]
+    assert slot_lines(out) == [
+        "- [R1] (stated in T1) Every helper raises TypeError on non-str input.",
+        "- [R4] (stated in T4) Helpers preserve the input's case. [replaces R2]",
+    ]
+    assert "X1" not in out[1]["content"]
+    assert "Z1" not in out[1]["content"]
