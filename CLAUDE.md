@@ -125,7 +125,8 @@ docs/           SPEC.md PLAN.md decisions/
   breaks most upstream tests and leaves no rule-neutral core tests (see `docs/AUTHORING.md`).
 - The usage ledger defaults to `runs/ledger.jsonl` relative to where `harbor`/`pfm run` is launched;
   always launch from the repo root so every run lands in the same ledger.
-- Harbor's verifier reward is a single 0/1; per-test results come from our probe runner's junit XML.
+- Harbor's verifier reward is a single 0/1; per-test results come from our pytest plugin
+  (`pfm_results.json` in the trial's verifier logs).
 - SWE-bench Pro upstream tasks keep the reference patch in `tests/config.json` (`patch`, same as the
   `solve.sh` heredoc) and check out their test files at verify time (`before_repo_set_cmd`); there is
   no `solution.patch` / `test.patch`. Ignore their `steps/` directory.
