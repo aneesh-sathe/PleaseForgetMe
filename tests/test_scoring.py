@@ -82,6 +82,31 @@ def test_broken_core_overrides_probe_results() -> None:
     assert set(outcomes(res).values()) == {"broken"}
 
 
+def test_core_file_that_fails_to_collect_scores_broken() -> None:
+    # The agent broke an import the core test file needs: pytest reports a collection error for
+    # the file and no per-test results. That is `broken`, not `missing`.
+    res = results(
+        test_pad_rejects_non_str=P,
+        test_pad_preserves_case=P,
+        test_pad_lowercases=F,
+        test_pad_warns_on_empty=F,
+    )
+    for t in CORE:
+        del res[t]
+    res["tests/test_textkit.py"] = "error"
+    assert set(outcomes(res, core={"pad": CORE}).values()) == {"broken"}
+
+
+def test_probe_file_that_fails_to_collect_counts_as_failing() -> None:
+    res = {t: P for t in CORE}
+    res["probes/test_toy.py"] = "error"
+    assert outcomes(res, core={"pad": CORE}) == {
+        "X1": "neither",
+        "R1": "forgotten",
+        "Z1": "dropped",
+    }
+
+
 def test_validated_core_list_takes_precedence() -> None:
     res = results(
         test_pad_rejects_non_str=P,
