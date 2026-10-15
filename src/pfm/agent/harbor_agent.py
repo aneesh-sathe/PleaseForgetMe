@@ -154,7 +154,7 @@ def build_agent(
         "step_limit": cfg.max_model_calls_per_turn * len(script.user_turns),
         "cost_limit": 0,  # disabled: pfm's BudgetGuard (OpenRouter-reported cost) enforces it
     }
-    agent = ScriptedUserAgent(model, env, **agent_cfg)
+    agent = ScriptedUserAgent(model, env, context_ceiling=cfg.max_context_tokens, **agent_cfg)
     policy = get_policy(arm)
     if arm == "oracle" and gold is None:
         raise ValueError("the oracle arm needs the task's gold labels (gold_path)")
@@ -263,6 +263,7 @@ class PfmAgent(BaseAgent):
             "config": cfg.model_dump(mode="json"),
             "turns": [asdict(t) for t in state.turns] if state else [],
             "compactions": state.compactions if state else [],
+            "emergency_compactions": sum(c["emergency"] for c in state.compactions) if state else 0,
             "model_calls": agent.n_calls,
             "peak_prompt_tokens": model.peak_prompt_tokens,
             "usage": asdict(ledger.run_usage),

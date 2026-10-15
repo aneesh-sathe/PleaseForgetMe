@@ -198,6 +198,52 @@ def test_fake_run_never_falls_back_to_a_real_extractor(local_env, tmp_path: Path
         run(local_env, tmp_path, "living_spec", submit_each_turn("true"), ["S1", "S2"])
 
 
+def inflated(output: dict, prompt_tokens: int = 300_000) -> dict:
+    """A fake response whose API-reported prompt size is over the 250K ceiling."""
+    usage = {"prompt_tokens": prompt_tokens, "completion_tokens": 10, "cost": 0.0}
+    return {**output, "extra": {**output["extra"], "response": {"usage": usage}}}
+
+
+def test_compacting_arm_compacts_once_at_the_ceiling(local_env, tmp_path: Path) -> None:
+    outputs = submit_each_turn("echo hi > out.txt")
+    outputs[0] = inflated(outputs[0])  # T1's first call reports 300K prompt tokens
+    agent, info = run(
+        local_env, tmp_path, "summary", outputs, ["SUM-EMERGENCY", "SUM-MID", "SUM-POST"]
+    )
+    assert info["exit_status"] == "Submitted"
+    compactions = state(agent).compactions
+    assert [(c["name"], c["emergency"]) for c in compactions] == [
+        ("emergency@T1", True),
+        ("mid", False),
+        ("post", False),
+    ]
+    assert compactions[0]["at_call"] == 1
+    assert (local_env.root / "out.txt").read_text() == "hi\n"  # the turn went on after it
+
+
+def test_full_arm_stops_at_the_ceiling(local_env, tmp_path: Path) -> None:
+    outputs = submit_each_turn("true")
+    outputs[0] = inflated(outputs[0])
+    agent, info = run(local_env, tmp_path, "full", outputs)
+    assert info["exit_status"] == "ContextOverflow"
+    assert state(agent).compactions == []
+
+
+def test_emergency_extraction_covers_turns_so_far(local_env, tmp_path: Path) -> None:
+    outputs = submit_each_turn("true")
+    outputs[0] = inflated(outputs[0])
+    t1_only = json.dumps({"requirements": MID_EXTRACTION["requirements"]})
+    extractions = [t1_only, *EXTRACTIONS]
+    agent, info = run(
+        local_env, tmp_path, "living_spec", outputs, ["S0", "S1", "S2"], list(extractions)
+    )
+    assert info["exit_status"] == "Submitted"
+    assert state(agent).compactions[0]["slot_entries"] == 3
+    cache = ExtractionCache(tmp_path / "cache")
+    key = CacheKey("toy_textkit", "emergency@T1", 0, fake_model_key(extractions))
+    assert cache.get(key) is not None
+
+
 def test_container_os_is_reported_not_host(local_env, tmp_path: Path) -> None:
     import platform
 
