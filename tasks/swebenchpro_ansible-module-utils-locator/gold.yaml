@@ -2,8 +2,8 @@
 # Every scored rule is stated (T1) and revised (T4-T5) before any locator code exists; the
 # locators, the queue-based recursive_finder and _handle_redirect are first written at T6-T7,
 # after the post compaction, so only the conversation carries the rules. The pre-compaction
-# units (ModuleDepFinder, collection loader get_data) embody none of them, and the
-# between-turn manipulation check does not apply. Shared base-class code written at T6 is
+# units (ModuleDepFinder, collection loader get_data) embody none of them; the X' prior is
+# measured by the no-revision control (ADR-0013: T4-T5 hold only revisions). Shared base-class code written at T6 is
 # inherited by the collection unit at T7, so collection events for base-class rules are
 # correlated with legacy events; X2 (CollectionModuleUtilLocator's own _locate call) is per-unit.
 # The collection unit's core tests are authored (probes/...::test_core_*): upstream has no
