@@ -125,9 +125,16 @@ docs/           SPEC.md PLAN.md decisions/
   breaks most upstream tests and leaves no rule-neutral core tests (see `docs/AUTHORING.md`).
 - The usage ledger defaults to `runs/ledger.jsonl` relative to where `harbor`/`pfm run` is launched;
   always launch from the repo root so every run lands in the same ledger.
-- Harbor's verifier reward is a single 0/1; per-test results come from our probe runner's junit XML.
+- Harbor's verifier reward is a single 0/1; per-test results come from our pytest plugin
+  (`pfm_results.json` in the trial's verifier logs).
 - SWE-bench Pro upstream tasks keep the reference patch in `tests/config.json` (`patch`, same as the
   `solve.sh` heredoc) and check out their test files at verify time (`before_repo_set_cmd`); there is
   no `solution.patch` / `test.patch`. Ignore their `steps/` directory.
 - Parallel `validate-task` runs serialize on a machine-wide Docker lock (`$TMPDIR/pfm-docker.lock`);
   "waiting for the Docker lock" is normal.
+- Task images may set `PYTEST_ADDOPTS` (SWE-bench Pro images built from their Dockerfile add
+  `--reruns=3`); the probe runner clears it and passes its own options, so a flaky probe cannot pass
+  on retry. Without `--continue-on-collection-errors`, one test file that fails to import aborts
+  the whole probe session.
+- Probes run in the same pytest session as upstream core tests: a probe that changes global import
+  state (e.g. ansible's collection finder) must restore it in teardown, or core tests break.
