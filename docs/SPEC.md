@@ -267,7 +267,8 @@ Probes with a path under `probes/` are authored; others refer to upstream tests 
    retraction probes fail under gold and every other variant and pass under their own `alt_patch`
    (ADR-0012), so every scored probe can detect its event.
 4. Core tests per unit are computed (pass under gold, every xprime, and every alt patch) and
-   written to `build/harbor/<id>/core.json`. All variants must therefore be local.
+   written to `build/validation/<id>/core.json` (kept apart from the Harbor build, which every
+   convert rebuilds; `pfm score` refuses a task without it). All variants must therefore be local.
 
 ### 7.6 Authorship
 Claude drafts `script.yaml`, `gold.yaml`, patches, and probes; a human reviews and sets `reviewed_by`.

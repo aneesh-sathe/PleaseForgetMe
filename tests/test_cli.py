@@ -69,3 +69,12 @@ def test_control_run_rejects_other_arms() -> None:
     result = CliRunner().invoke(app, ["run", "toy_textkit", "--arm", "summary", "--control"])
     assert result.exit_code != 0
     assert "full arm only" in result.output
+
+
+def test_score_refuses_unvalidated_tasks(tmp_path: Path) -> None:
+    fixtures = Path(__file__).parent / "fixtures"
+    args = ["score", str(tmp_path / "trial"), "--task-id", "toy_textkit"]
+    args += ["--tasks-dir", str(fixtures / "tasks"), "--validation", str(tmp_path / "v")]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code != 0
+    assert "run `pfm validate-task toy_textkit` first" in result.output

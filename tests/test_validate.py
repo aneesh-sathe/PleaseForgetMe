@@ -87,7 +87,7 @@ def docker_available() -> bool:
 @pytest.mark.skipif(not docker_available(), reason="Docker daemon not running")
 def test_validate_toy_task_in_docker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)  # relative build root, as the CLI uses
-    report = validate_task(TASK, FIXTURES / "upstream", Path("build"))
+    report = validate_task(TASK, FIXTURES / "upstream", Path("build"), Path("validation"))
     assert report.errors == [], report.errors
     assert report.variants == {
         "base": 0.0,
@@ -97,7 +97,12 @@ def test_validate_toy_task_in_docker(tmp_path: Path, monkeypatch: pytest.MonkeyP
         "alt:Z1": 1.0,
     }
     assert report.core["pad"] == sorted(CORE)
-    assert (tmp_path / "build" / "toy_textkit" / "core.json").exists()
+    assert (tmp_path / "validation" / "toy_textkit" / "core.json").exists()
+    # Converting again (as `pfm run` does) must not lose the validated core list.
+    from pfm.convert import convert_task
+
+    convert_task(TASK, FIXTURES / "upstream", Path("build"))
+    assert (tmp_path / "validation" / "toy_textkit" / "core.json").exists()
 
 
 def test_docker_lock_serializes_holders(tmp_path: Path) -> None:
