@@ -54,6 +54,16 @@ output. They differ only in what the agent sees after a compaction point.
 `pin_all` and `living_spec` render the **same cached extraction** (§6), so they differ only in
 rendering. `oracle` differs from `living_spec` only in the source of the state.
 
+Implementation notes (`pfm.agent.policies`):
+- The slot is fetched lazily at compaction, so `full` and `summary` never extract.
+- `oracle` renumbers gold requirements `R1..Rn` in the order they were stated, so gold ids
+  (`X1p`, `Z1`) never reveal the design. Gold covers only scored rules, so its slot is shorter than
+  `living_spec`'s (no feature requests); it bounds rule recall, not feature recall.
+- Each compaction record in `pfm_run.json` stores the rendered slot and its entry count.
+- Seeds are explicit: `pfm run --seeds N` runs one Harbor trial per seed `0..N-1` (`--ak seed=i`),
+  so arms of a seed share an extraction and a new seed re-extracts. `oracle` reads the host-side
+  `tasks/<id>/gold.yaml` (`--ak gold_path=...`); nothing gold-derived enters the Harbor task.
+
 ## 4. System architecture
 
 ```

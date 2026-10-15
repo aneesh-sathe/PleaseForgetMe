@@ -10,10 +10,10 @@ requirement block rendered by `render_slot`.
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import ClassVar, Literal
+from typing import Any, ClassVar, Literal
 
 from pfm.config import RunConfig, truncate_to_tokens
-from pfm.schemas import CompactionPoint
+from pfm.schemas import CompactionPoint, Gold, TurnScript, gold_active_state
 
 # Adapted from Codex CLI (Apache-2.0): codex-rs/prompts/templates/compact/prompt.md
 SUMMARIZER_PROMPT_VERSION = "codex-compact-v1"
@@ -43,6 +43,10 @@ Summarize = Callable[[list[dict], int], str]
 """(messages, cap_tokens) -> summary text, using the run's model (metered)."""
 RenderInstance = Callable[[str], dict]
 """task text -> stock instance message."""
+RequirementView = Literal["all", "active", "gold"]
+Requirements = Callable[[RequirementView], list["SlotEntry"]]
+"""view -> slot entries at this compaction point. `all`/`active` come from the cached extraction
+(SPEC §6), `gold` from the gold labels. Called only by slot arms, so other arms never extract."""
 
 
 def compacted_task(summary: str, slot: str | None = None) -> str:
@@ -78,14 +82,32 @@ def render_slot(entries: list[SlotEntry], cap_tokens: int) -> str:
     return truncate_to_tokens("\n".join(lines), cap_tokens, TRUNCATION_MARKER)
 
 
+def gold_slot_entries(script: TurnScript, gold: Gold, upto_turn: str) -> list[SlotEntry]:
+    """Gold active state as living_spec-style entries (oracle arm). Ids are renumbered R1.. in
+    the order requirements were stated, so gold ids (X1p, Z1, ...) never reveal the design."""
+    upto = script.turn_index(upto_turn)
+    stated = [r for r in gold.requirements if script.turn_index(r.introduced) <= upto]
+    stated.sort(key=lambda r: script.turn_index(r.introduced))  # stable: gold order within a turn
+    ids = {r.id: f"R{i}" for i, r in enumerate(stated, 1)}
+    active = {r.id for r in gold_active_state(script, gold, upto_turn)}
+    return [
+        SlotEntry(ids[r.id], r.text, r.introduced, supersedes=(ids[r.supersedes],))
+        if r.supersedes in ids
+        else SlotEntry(ids[r.id], r.text, r.introduced)
+        for r in stated
+        if r.id in active
+    ]
+
+
 @dataclass
 class CompactionContext:
     point: CompactionPoint
     summarize: Summarize
     render_instance: RenderInstance
     cfg: RunConfig
-    slot: str | None = None
-    """Rendered requirement block for slot arms (filled by the harness in P2)."""
+    requirements: Requirements | None = None
+    log: dict[str, Any] = field(default_factory=dict)
+    """What the policy rendered (e.g. the slot); saved with the compaction record."""
 
 
 class ContextPolicy(ABC):
@@ -116,7 +138,46 @@ class SummaryOnly(ContextPolicy):
         return [messages[0], ctx.render_instance(compacted_task(summary))]
 
 
-POLICIES: dict[str, type[ContextPolicy]] = {p.name: p for p in (FullContext, SummaryOnly)}
+class SlotPolicy(ContextPolicy):
+    """Summary capped at B_sum plus a requirement slot capped at B_slot (SPEC §3, §5.2).
+    Subclasses differ only in which requirement view they render."""
+
+    view: ClassVar[RequirementView]
+
+    def compact(self, messages: list[dict], ctx: CompactionContext) -> list[dict]:
+        if ctx.requirements is None:
+            raise ValueError(f"arm '{self.name}' needs a requirement source")
+        summary = ctx.summarize(messages, ctx.cfg.b_sum)
+        entries = ctx.requirements(self.view)
+        slot = render_slot(entries, ctx.cfg.b_slot)
+        ctx.log.update(slot=slot, slot_entries=len(entries))
+        return [messages[0], ctx.render_instance(compacted_task(summary, slot))]
+
+
+class PinAll(SlotPolicy):
+    """Every extracted requirement, with provenance, supersedes links, and status."""
+
+    name = "pin_all"
+    view = "all"
+
+
+class LivingSpec(SlotPolicy):
+    """Only requirements the harness marks active; superseded ones stay in the hidden cache."""
+
+    name = "living_spec"
+    view = "active"
+
+
+class Oracle(SlotPolicy):
+    """Gold active state rendered like living_spec: separates extraction errors from use errors."""
+
+    name = "oracle"
+    view = "gold"
+
+
+POLICIES: dict[str, type[ContextPolicy]] = {
+    p.name: p for p in (FullContext, SummaryOnly, PinAll, LivingSpec, Oracle)
+}
 
 
 def get_policy(arm: str) -> ContextPolicy:
