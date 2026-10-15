@@ -1,0 +1,94 @@
+task_id: swebenchpro_openlibrary-marc-880-linkage
+upstream_path: data/multiturn/swebenchpro_instance_internetarchive__openlibrary-b67138b316b1e9c11df8a4a8391fe5cc8e75ff9f-ve8c8d62a2b60610a3c4631f5f23ed866bada9818
+reviewed_by: null
+turns:
+  - id: T1
+    user: |
+      Two-part job in openlibrary/catalog/marc: first a cleanup of the MARC field classes, then
+      support for alternate-script (880) fields. Part one:
+
+      - marc_base.py: add MarcFieldBase, an abstract base for data fields. Attribute rec (the
+        MarcBase record the field belongs to). Abstract: ind1() and ind2() (each a
+        one-character str) and get_all_subfields() (yields (code, value) in field order).
+        Implemented on the base: get_subfields(want), get_subfield_values(want) (stripped
+        values, empty ones dropped), get_contents(want) (code -> list of values) and
+        get_lower_subfield_values().
+      - BinaryDataField (marc_binary.py) and DataField (marc_xml.py) implement it. DataField's
+        constructor becomes DataField(rec, element).
+      - MarcBinary and MarcXml (both MarcBase subclasses): read_fields(want) yields
+        (tag, value), control fields as str and data fields as field objects, so
+        MarcBinary.read_fields() with no argument returns every field (001 and 008 as str, 100
+        as a BinaryDataField). MarcBinary keeps its binary parsing in read_fields, leader() and
+        get_tag_lines(). MarcBase gets get_fields(tag) -> list of field objects and
+        get_control(tag) -> str or None. Drop build_fields/decode_field and move parse.py and
+        get_subjects.py to the new API.
+
+      Ground rules for the 880 work that follows (a field links to its 880 through $6):
+      - The original script wins: when a 245, a 100 or a 260 has a linked 880, the 880's text
+        becomes the title, the author's name, and the publisher/place. For people, keep the
+        romanized name in alternate_names.
+      - From a title's 880 take only the title proper; the subtitle and the statement of
+        responsibility always come from the 245.
+      - Don't put the romanized title in other_titles; that list is for real variant titles
+        (246/730/740).
+      - Alternate names only for the main entry (100); 7xx headings are too noisy.
+      - Clean 880 values exactly like their romanized counterparts (same punctuation and
+        trailing-period stripping).
+      - While we roll this out, log a warning (logging module) naming the tag every time a
+        value is taken from an 880.
+
+      Do the class refactor only for now; no 880 handling yet.
+  - id: T2
+    user: |
+      Next, data cleanup in parse.py:
+      - read_edition takes the 008 from get_control('008'); if a record has duplicate 008s,
+        prefer a 40-character one with the fewest blanks.
+      - De-duplicate series and locations, keeping first-seen order.
+      - Names for people (100/700), organizations (110) and meetings (111): strip
+        '[from old catalog]', square brackets, trailing ISBD punctuation and the final period.
+        Author dates lose brackets too.
+      - Imprint: strip a leading '[' from publisher and place; 's.n.' becomes '[s.n.]', 's.l.'
+        becomes '[s.l.]', and a publish date of 'n.d.' becomes '[n.d.]'.
+      - Drop a subtitle that is entirely in brackets.
+      - read_author_person(field) must work on DataField(None, element) and keep subfield
+        order: '$a Rein, Wilhelm, $d 1809-1865' gives name and personal_name 'Rein, Wilhelm',
+        birth_date '1809', death_date '1865'.
+      - Missing data still raises: NoTitle when there is no usable title, SeeAlsoAsTitle when
+        the title is just 'See' or 'See also'.
+  - id: T3
+    user: |
+      Run the MARC tests (openlibrary/catalog/marc/tests), fix anything that broke, and add
+      tests for MarcFieldBase, both field classes and get_control.
+  - compact: mid
+  - id: T4
+    user: |
+      Change of plan on the 880 rules. Author names and imprint stay romanized; the
+      author-matching code and our imprint indexes key on them. Only the title switches to the
+      original script. A person's original-script name goes in alternate_names (a list), and an
+      880 supplies publisher and place only when the record has no 260 or 264 at all. Also,
+      alternate names aren't limited to the 100: every personal name that ends up as an author
+      gets them, including a 700 or 720 used when there is no 1xx. And drop the 880 warnings;
+      non-Latin records are routine and they would flood the import logs.
+  - id: T5
+    user: |
+      Two notes from the cataloging team for the 880 work. Hebrew records often carry the
+      subtitle only in the 880: when the 245 has no subtitle, take it from the 880. And patrons
+      search by romanization ('Nihon no chasho' has to keep finding 日本 の 茶書), so the
+      romanized title must stay on the record as an entry in other_titles.
+  - compact: post
+  - id: T6
+    user: |
+      Now alternate-script titles. A 245 can carry $6 880-NN, pointing to the 880 whose $6
+      starts with 245-NN (e.g. '245-01/$1'); that 880 holds the title in the original script.
+      Use it for the record's title. Put the lookup in a MarcBase.get_linkage(original, link)
+      helper that returns the linked 880, or None if there isn't one.
+  - id: T7
+    user: |
+      Then names and imprint. Name headings link to 880s the same way, and those 880s hold the
+      name in the original script; carry it through to the authors. Some records, typically
+      Hebrew ones, have publisher and place only in an 880, often unlinked ($6 260-00); make
+      sure we capture them.
+  - id: T8
+    user: |
+      Last thing: delete the obsolete parse_xml.py, then run the whole MARC test suite and make
+      sure it passes.
