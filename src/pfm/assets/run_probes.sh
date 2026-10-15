@@ -16,8 +16,13 @@ if ! python -m pytest --version >/dev/null 2>&1; then
         || echo "[pfm] pytest install failed (see pfm_pip.log)"
 fi
 mapfile -t FILES < /tests/pfm/test_files.txt
+# Our options only: some images set PYTEST_ADDOPTS (e.g. SWE-bench Pro adds --reruns=3, which would
+# let a flaky probe pass on retry). Keep collecting other files when one fails to import, so a
+# broken module scores `broken` instead of hiding every probe.
+PYTEST_ADDOPTS="" \
 PFM_RESULTS=/logs/verifier/pfm_results.json \
 PYTHONPATH="/tests/pfm${PYTHONPATH:+:$PYTHONPATH}" \
-    python -m pytest -p pfm_results_plugin -p no:cacheprovider -o addopts="" -q "${FILES[@]}" \
+    python -m pytest -p pfm_results_plugin -p no:cacheprovider -o addopts="" -q \
+    --continue-on-collection-errors "${FILES[@]}" \
     > /logs/verifier/pfm_pytest.log 2>&1
 echo "[pfm] probe run exit code $?"

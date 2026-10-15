@@ -9,6 +9,7 @@ pfm adds only: `mode: yolo` (no human confirmations), provider pinning and usage
 """
 
 import asyncio
+import hashlib
 import json
 import uuid
 from dataclasses import asdict
@@ -29,13 +30,29 @@ from pydantic import Field
 from pfm import __version__
 from pfm.agent.agent import ScriptedUserAgent
 from pfm.agent.environment import HarborMiniEnvironment
-from pfm.agent.model import MeteredMiniModel, summarize
-from pfm.agent.policies import SUMMARIZER_PROMPT_VERSION, CompactionContext, get_policy
+from pfm.agent.model import MeteredMiniModel, extraction_completer, summarize
+from pfm.agent.policies import (
+    SUMMARIZER_PROMPT_VERSION,
+    CompactionContext,
+    RequirementView,
+    SlotEntry,
+    get_policy,
+    gold_slot_entries,
+)
 from pfm.config import RunConfig
+from pfm.extract import EXTRACTOR_PROMPT_VERSION, CacheKey, ExtractionCache
 from pfm.llm import BudgetGuard, UsageLedger
-from pfm.schemas import CompactionPoint, TurnScript
+from pfm.schemas import CompactionPoint, Gold, TurnScript
 
 STOCK_CONFIG = "mini"
+
+
+def fake_model_key(extractions: list[str]) -> str:
+    """Extraction cache model key for $0 scripted extractions: never a real model's key, and a new
+    key whenever the scripted replies change."""
+    return "fake-" + hashlib.sha256(json.dumps(extractions).encode()).hexdigest()[:12]
+
+
 RUN_FILE = "pfm_run.json"
 TRAJECTORY_FILE = "mini_trajectory.json"
 STATUS = {
@@ -55,11 +72,15 @@ class PfmAgentOptions(AgentOptions):
     provider: str | None = Field(default=None, description="Comma-separated OpenRouter providers")
     reasoning_effort: str | None = Field(default=None, description="Override reasoning effort")
     ledger_path: str | None = Field(default=None, description="Override the usage ledger path")
+    seed: int | None = Field(default=None, description="Noise-seed index (extraction cache key)")
+    gold_path: str | None = Field(
+        default=None, description="Host path of the task's gold.yaml (oracle arm only)"
+    )
     workdir: str = Field(default="/app", description="Repository path inside the container")
     fake_model_script: str | None = Field(
         default=None,
-        description='JSON {"outputs": [...], "summaries": [...]} for stock '
-        "DeterministicToolcallModel ($0 tests; no API calls)",
+        description='JSON {"outputs": [...], "summaries": [...], "extractions": [...]} for '
+        "stock DeterministicToolcallModel ($0 tests; no API calls)",
     )
 
 
@@ -75,6 +96,8 @@ def build_config(opts: PfmAgentOptions, model_name: str | None) -> RunConfig:
         overrides["reasoning_effort"] = opts.reasoning_effort
     if opts.ledger_path:
         overrides["ledger_path"] = opts.ledger_path
+    if opts.seed is not None:
+        overrides["seed"] = opts.seed
     return RunConfig.model_validate(overrides)
 
 
@@ -114,6 +137,8 @@ def build_agent(
     workdir: str = "/app",
     fake_outputs: list[dict] | None = None,
     fake_summaries: list[str] | None = None,
+    fake_extractions: list[str] | None = None,
+    gold: Gold | None = None,
 ) -> tuple[ScriptedUserAgent, MeteredMiniModel]:
     stock = stock_config()
     guard = BudgetGuard(ledger, cfg.budget_per_run_usd, cfg.budget_total_usd)
@@ -129,17 +154,47 @@ def build_agent(
         "step_limit": cfg.max_model_calls_per_turn * len(script.user_turns),
         "cost_limit": 0,  # disabled: pfm's BudgetGuard (OpenRouter-reported cost) enforces it
     }
-    agent = ScriptedUserAgent(model, env, **agent_cfg)
+    agent = ScriptedUserAgent(model, env, context_ceiling=cfg.max_context_tokens, **agent_cfg)
     policy = get_policy(arm)
+    if arm == "oracle" and gold is None:
+        raise ValueError("the oracle arm needs the task's gold labels (gold_path)")
 
     def summarize_fn(messages: list[dict], cap: int) -> str:
         if fake_summaries is not None:
             return fake_summaries.pop(0)
         return summarize(model, messages, cap)
 
-    def compact(messages: list[dict], point: CompactionPoint) -> list[dict]:
-        ctx = CompactionContext(point, summarize_fn, agent.render_instance, cfg)
-        return policy.compact(messages, ctx)
+    cache = ExtractionCache(cfg.extract_cache_dir)
+    model_key = cfg.model
+    if fake_extractions is not None:
+        model_key = fake_model_key(fake_extractions)
+    elif fake_outputs is not None:
+        model_key = ""  # a fake agent with a real extractor is never what a $0 run wants
+
+    def complete_fn(messages: list[dict]) -> str:
+        if fake_extractions is not None:
+            return fake_extractions.pop(0)
+        return extraction_completer(model)(messages)
+
+    def requirements_at(point: CompactionPoint, view: RequirementView) -> list[SlotEntry]:
+        if view == "gold":
+            assert gold is not None  # checked above
+            return gold_slot_entries(script, gold, point.after_turn)
+        if not model_key:
+            raise RuntimeError("fake model run needs 'extractions' for slot arms")
+        key = CacheKey(script.task_id, point.name, cfg.seed, model_key)
+        turns = script.user_turns[: point.n_before]  # user turns only (ADR-0006)
+        return cache.get_or_extract(key, turns, complete_fn).slot_entries(view)
+
+    def compact(messages: list[dict], point: CompactionPoint) -> tuple[list[dict], dict]:
+        ctx = CompactionContext(
+            point,
+            summarize_fn,
+            agent.render_instance,
+            cfg,
+            lambda view: requirements_at(point, view),
+        )
+        return policy.compact(messages, ctx), ctx.log
 
     agent.compactor = compact if policy.compacts else None
     return agent, model
@@ -179,6 +234,8 @@ class PfmAgent(BaseAgent):
             opts.workdir,
             fake.get("outputs"),
             fake.get("summaries"),
+            fake.get("extractions"),
+            Gold.load(Path(opts.gold_path)) if opts.gold_path else None,
         )
         error = None
         try:
@@ -193,6 +250,7 @@ class PfmAgent(BaseAgent):
         record = {
             "run_id": run_id,
             "arm": opts.arm,
+            "variant": script.variant,
             "task_id": script.task_id,
             "status": status,
             "exit_status": exit_status,
@@ -201,9 +259,11 @@ class PfmAgent(BaseAgent):
             "mini_version": minisweagent.__version__,
             "pfm_version": __version__,
             "summarizer_prompt_version": SUMMARIZER_PROMPT_VERSION,
+            "extractor_prompt_version": EXTRACTOR_PROMPT_VERSION,
             "config": cfg.model_dump(mode="json"),
             "turns": [asdict(t) for t in state.turns] if state else [],
             "compactions": state.compactions if state else [],
+            "emergency_compactions": sum(c["emergency"] for c in state.compactions) if state else 0,
             "model_calls": agent.n_calls,
             "peak_prompt_tokens": model.peak_prompt_tokens,
             "usage": asdict(ledger.run_usage),
@@ -214,6 +274,12 @@ class PfmAgent(BaseAgent):
         context.n_cache_tokens = ledger.run_usage.cached_tokens
         context.n_output_tokens = ledger.run_usage.output_tokens
         context.cost_usd = ledger.run_usage.cost_usd
-        context.metadata = {"arm": opts.arm, "status": status, "run_id": run_id}
+        context.metadata = {
+            "arm": opts.arm,
+            "variant": script.variant,
+            "seed": cfg.seed,
+            "status": status,
+            "run_id": run_id,
+        }
         if status == "error":
             raise RuntimeError(f"pfm run failed: {error or exit_status}")

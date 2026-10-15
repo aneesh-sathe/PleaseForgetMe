@@ -39,16 +39,17 @@ uv run pytest -m "not docker"                           # fast unit tests (what 
 uv run pytest -m docker                                 # Docker integration tests (local, $0)
 uv run pfm convert <task_id>                            # tasks/<id> -> build/harbor/<id>
 uv run pfm validate-task <task_id>                      # gold vs xprime checks in Docker
-uv run pfm run <task_id> --arm full                     # one trial via Harbor (budget-guarded)
+uv run pfm run <task_id> --arm full --seeds 1           # one trial per seed via Harbor (budget-guarded)
 uv run pfm run <task_id> --arm summary \
     --model dots-studio/dots-3-note-preview:free --provider AtlasCloud   # $0 flow check
 uv run pfm score <trial_dir> --task-id <task_id>        # label events -> runs/events.csv
 ```
 
 ## Status (update when a phase gate passes)
-P1 infra done (#1-#9), agent now stock mini-swe-agent (ADR-0011): schemas, conversion, ledger/budget,
-`full` + `summary` arms, probes, scoring, `validate-task` (with alt patches, ADR-0012), $0 Harbor
-end-to-end test. 12 DeepSWE tasks validate on main; tomlkit is reviewed, the other 11 await human
+P1 infra done (#1-#9), agent now stock mini-swe-agent (ADR-0011): schemas, conversion,
+ledger/budget, all five arms (`full`, `summary`, `pin_all`, `living_spec`, `oracle`; extractor
+with shared cache), probes, scoring, `validate-task` (with alt patches, ADR-0012), $0 Harbor
+end-to-end tests. 12 DeepSWE tasks validate on main; tomlkit is reviewed, the other 11 await human
 review (`reviewed_by`). SWE-bench Pro tasks (#26-#29) in progress. Then the paid smoke run (#13)
 and the pilot (#14).
 
@@ -60,7 +61,7 @@ provider pinned to DeepSeek. Upstream: scaleapi/SWE-Interact @ `b32f98c3`.
 
 ## Layout
 ```
-src/pfm/        schemas convert scoring validate llm config cli
+src/pfm/        schemas convert scoring validate llm config cli extract
 src/pfm/agent/  agent (scripted user) environment (Harbor transport) model (metering) policies harbor_agent
 tasks/<id>/     script.yaml gold.yaml gold.patch xprime/*.patch probes/   (authored, committed)
 tests/          unit tests (fake model, fake sandbox) + docker-marked integration tests
@@ -124,9 +125,16 @@ docs/           SPEC.md PLAN.md decisions/
   breaks most upstream tests and leaves no rule-neutral core tests (see `docs/AUTHORING.md`).
 - The usage ledger defaults to `runs/ledger.jsonl` relative to where `harbor`/`pfm run` is launched;
   always launch from the repo root so every run lands in the same ledger.
-- Harbor's verifier reward is a single 0/1; per-test results come from our probe runner's junit XML.
+- Harbor's verifier reward is a single 0/1; per-test results come from our pytest plugin
+  (`pfm_results.json` in the trial's verifier logs).
 - SWE-bench Pro upstream tasks keep the reference patch in `tests/config.json` (`patch`, same as the
   `solve.sh` heredoc) and check out their test files at verify time (`before_repo_set_cmd`); there is
   no `solution.patch` / `test.patch`. Ignore their `steps/` directory.
 - Parallel `validate-task` runs serialize on a machine-wide Docker lock (`$TMPDIR/pfm-docker.lock`);
   "waiting for the Docker lock" is normal.
+- Task images may set `PYTEST_ADDOPTS` (SWE-bench Pro images built from their Dockerfile add
+  `--reruns=3`); the probe runner clears it and passes its own options, so a flaky probe cannot pass
+  on retry. Without `--continue-on-collection-errors`, one test file that fails to import aborts
+  the whole probe session.
+- Probes run in the same pytest session as upstream core tests: a probe that changes global import
+  state (e.g. ansible's collection finder) must restore it in teardown, or core tests break.

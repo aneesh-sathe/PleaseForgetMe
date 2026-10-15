@@ -168,3 +168,17 @@ tests check which version of each requirement the final code follows.
 - Eight more tasks were drafted in parallel and checked against the same standard; they await
   human review. Several used a cleaner design in which every scored rule is stated, and revised,
   before any code it applies to exists, so only the conversation carries it.
+
+### 2026-10-15: All five conditions run end to end; a better check on model priors
+- All five ways of managing context now run end to end on test tasks: full history, a summary,
+  and summary plus a requirement list in three versions (every requirement with its history, only
+  the currently active ones, and the true active list as an upper bound). The requirement list is
+  extracted once per task from the developer's messages and shared by all conditions, so they
+  differ only in what the agent is shown.
+- The planned check "did the agent follow the original rule before it was changed?" could not
+  work with our task design: the scored code is only written after the last change. We replaced
+  it with a control run per task in which the rules are never changed. If the agent ignores a rule
+  even then, that rule's results say nothing about memory and are reported separately. This adds
+  about 20% to the run cost.
+- SWE-bench Pro tasks: the first drafts are in review; one candidate was rejected because the
+  upstream change only moves code, so there is nothing for the agent to remember.

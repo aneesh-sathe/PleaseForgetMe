@@ -49,6 +49,10 @@ Rules for the text:
   (`superseded_by`/`supersedes`, `retracted_at`), `conflict`, `xprime_patch`, and `probes`.
 - `core_tests`: per unit, globs over upstream test ids
   (`tests/test_x.py::TestClass::*`). Over-include; validation keeps only rule-neutral ones.
+  If upstream never exercises a unit (e.g. no test installs from git), add authored smoke tests in
+  the probe file named `test_core_*` that assert only rule-neutral behavior, and list them here.
+  They are validated like upstream ones (pass under gold, every xprime, every alt). Say so in the
+  PR: a reviewer must check that they encode no scored rule.
 
 ## 4. Patches
 - `gold.patch` = upstream `solution/solution.patch`, copied verbatim.
