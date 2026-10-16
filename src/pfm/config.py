@@ -33,10 +33,11 @@ class RunConfig(BaseModel):
     temperature: float | None = None
     request_timeout_sec: int = 600
     # Transient-error retries are stock mini-swe-agent's (10 attempts, exponential 4-60s).
-    # Fallback prices (USD per 1M tokens) when OpenRouter does not report cost.
-    price_input_per_m: float = 0.15
-    price_cached_per_m: float = 0.003
-    price_output_per_m: float = 0.60
+    # Fallback prices (USD per 1M tokens) when OpenRouter does not report cost: the DeepSeek
+    # provider's list prices for deepseek-v4.1-flash (OpenRouter /api/v1/models, 2026-10-15).
+    price_input_per_m: float = 0.30
+    price_cached_per_m: float = 0.006
+    price_output_per_m: float = 1.20
 
     # Turn protocol (SPEC §5.1, ADR-0001, ADR-0011). Tool-output truncation is stock (10K chars).
     max_model_calls_per_turn: int = 60
