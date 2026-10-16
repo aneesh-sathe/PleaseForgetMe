@@ -121,6 +121,8 @@ pfm score ──> per-event outcomes (CSV) ──> analysis/ (bootstrap, McNemar
   `The user added a new task: <text>`. After the last turn, stock ends the run.
 - `mode: yolo`; `step_limit` = `max_model_calls_per_turn` (60) x number of user turns, global as in
   stock (`limits_exceeded` status). The prompt never asks the agent to keep notes on disk.
+- The task container has no internet while the agent works (host-side network disconnect,
+  restored before verification; ADR-0016).
 - Documented deviations from stock: the environment reports the container's OS, not the host's
   (stock would prescribe macOS `sed -i ''` on a Mac host); stock `cost_limit` is disabled in favor
   of pfm's `BudgetGuard`; compacting arms may compact mid-turn at the context ceiling (§5.4,
