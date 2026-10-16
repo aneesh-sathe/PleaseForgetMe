@@ -149,3 +149,12 @@ def test_incomplete_events_stay_out_of_every_rate() -> None:
     assert c[("full", "a")]["incomplete"] == 1
     assert pooled(c, ["a"], "full", "broken") == 0.0
     assert c[("full", "a")]["events"] == 4
+
+
+def test_uninformative_control_events_do_not_exclude_a_pair() -> None:
+    events = [
+        ev("a", "full", "X1", "revised_new", "broken", "control"),  # unit failed its basic tests
+        ev("a", "full", "X1", "revised_new", "followed_old", "control"),  # X' followed elsewhere
+        ev("a", "full", "X2", "revised_new", "missing", "control"),  # nothing known
+    ]
+    assert control_exclusions(events) == set()

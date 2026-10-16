@@ -31,14 +31,19 @@ COMPARISONS: list[tuple[str, str, str]] = [
 
 def control_exclusions(events: Iterable[Event]) -> set[tuple[str, str]]:
     """(task, X id) pairs whose X' was not followed in the no-revision control (ADR-0013).
-    A pair with no control result is not excluded (reported as unchecked instead)."""
+
+    Only events that show the agent's choice count: `followed_old` (X' followed, the only version
+    stated in the control) against `followed_new` or `neither`. A `broken`, `missing`, `invalid`
+    or `incomplete` control event says nothing about X'. A pair with no informative control event
+    is not excluded (reported as unchecked instead)."""
     followed: dict[tuple[str, str], bool] = {}
     for e in events:
         if e.variant != "control" or e.kind != "revised_new":
             continue
+        if e.outcome not in ("followed_old", "followed_new", "neither"):
+            continue
         key = (e.task_id, e.requirement)
-        ok = e.outcome == "followed_old"  # in the control, "old" is X', the only version stated
-        followed[key] = followed.get(key, True) and ok
+        followed[key] = followed.get(key, True) and e.outcome == "followed_old"
     return {k for k, ok in followed.items() if not ok}
 
 
