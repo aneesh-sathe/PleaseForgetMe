@@ -40,6 +40,8 @@ class SweepSpec(BaseModel):
     seeds: int = Field(default=1, ge=1)
     control: bool = False
     """Also run the no-revision control (full arm, seed 0) per task (ADR-0013)."""
+    distance: bool = False
+    """Pressure test: run the main trials on the distance variant (`TurnScript.with_distance`)."""
     allow_unreviewed: bool = False
     """Pilots and dry runs only: the main sweep uses reviewed tasks (SPEC §7.3)."""
     model: str | None = None
@@ -63,7 +65,7 @@ class Trial:
     task_id: str
     arm: str
     seed: int
-    variant: Literal["main", "control"] = "main"
+    variant: Literal["main", "control", "distance"] = "main"
 
     @property
     def key(self) -> str:
@@ -96,8 +98,12 @@ def resolve_tasks(spec: SweepSpec, tasks_dir: Path) -> list[str]:
 
 
 def plan(spec: SweepSpec, tasks: list[str]) -> list[Trial]:
+    variant: Literal["main", "distance"] = "distance" if spec.distance else "main"
     trials = [
-        Trial(task, arm, seed) for task in tasks for seed in range(spec.seeds) for arm in spec.arms
+        Trial(task, arm, seed, variant)
+        for task in tasks
+        for seed in range(spec.seeds)
+        for arm in spec.arms
     ]
     if spec.control:
         trials += [Trial(task, "full", 0, "control") for task in tasks]
