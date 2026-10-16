@@ -140,3 +140,12 @@ def test_metrics_script_on_a_synthetic_sweep(tmp_path: Path) -> None:
     assert "| RQ1 | summary - full | stale_adherence | 3 | 100.0 | [100.0, 100.0] |" in proc.stdout
     assert "| summary vs full | 3 | 0 vs 3 | 0 | 3 | 0.250 |" in proc.stdout
     assert (out / "differences.csv").exists()
+
+
+def test_incomplete_events_stay_out_of_every_rate() -> None:
+    events = task_events("a", "full", stale=False, forgot=False)
+    events += [ev("a", "full", "X2", "revised_new", "incomplete")]
+    c = counts(events, set())
+    assert c[("full", "a")]["incomplete"] == 1
+    assert pooled(c, ["a"], "full", "broken") == 0.0
+    assert c[("full", "a")]["events"] == 4

@@ -288,6 +288,8 @@ For each requirement and each unit requested after the relevant compaction point
 - Stable rule: probes pass = **kept**, fail = **forgotten**.
 - Retraction: probes fail = **dropped**, pass = **stale**.
 - Any needed probe or core result absent: **missing** (reported, never silently dropped).
+- The run stopped before the end of the script (context, budget or step limit, or an error): every
+  event of that run is **incomplete**. Reported per run status, excluded from every rate.
 A requirement's run-level outcome is "followed in all post-compaction units".
 
 ### 8.2 Metrics

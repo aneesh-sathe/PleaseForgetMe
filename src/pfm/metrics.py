@@ -49,6 +49,9 @@ def counts(events: Iterable[Event], excluded: set[tuple[str, str]]) -> dict:
         if e.variant != "main":
             continue
         c = out[(e.arm, e.task_id)]
+        if e.outcome == "incomplete":  # run stopped early: reported, never in a rate
+            c["incomplete"] += 1
+            continue
         c["events"] += 1
         c["broken"] += e.outcome == "broken"
         c["missing"] += e.outcome == "missing"
