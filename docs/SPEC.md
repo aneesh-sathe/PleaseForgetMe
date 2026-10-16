@@ -325,7 +325,12 @@ seed[, control]), 2-3 in parallel, state in `runs/sweeps/<name>/state.jsonl`. A 
 reruns a finished trial (only infrastructure errors); it projects cost before starting (measured
 mean per trial once 3 exist) and stops launching at its own budget or the global cap.
 
-Budget: $150 hard cap. Expected about $51 (heavy case about $118) with DeepSeek-V4.1-Flash.
+Budget: $150 hard cap. The pre-pilot estimate (about $51) assumed short runs. The paid smoke run
+(2026-10-15) took 101 calls for 3 of 8 turns, with context growing to 128K tokens; 97% of input
+tokens were cache hits, so cost is dominated by cache-hit pricing ($0.006/1M on the DeepSeek
+provider vs $0.30 fresh). Re-priced, a complete `full` run is about $0.5-0.6 and compacted arms
+less, so the full plan (about 235 runs with reruns) is roughly $80-110: inside the cap only with a
+provider that discounts cache hits. The pilot measures the real figure (gate b).
 
 **Week-2 gate (2026-10-21):** continue if (a) errors appear in `summary` vs `full`, (b) measured cost
 per run keeps the full plan under $150, (c) in the no-revision control (ADR-0013), X' is followed in

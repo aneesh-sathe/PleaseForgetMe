@@ -182,3 +182,13 @@ tests check which version of each requirement the final code follows.
   about 20% to the run cost.
 - SWE-bench Pro tasks: the first drafts are in review; one candidate was rejected because the
   upstream change only moves code, so there is nothing for the agent to remember.
+
+### 2026-10-15: First paid run, and two lessons
+- The full pipeline ran against a real paid model for the first time (a test provider). Everything
+  worked mechanically, but the run used its whole $2 test budget in the first 3 of 8 developer
+  messages: the agent re-sends its growing history on every step, and that provider charges full
+  price for repeated input. The provider we plan to use charges about 50 times less for repeated
+  input, which puts a complete run at roughly $0.50 and the whole study near $80-110.
+- The agent tried to search the web for the code it was asked to write. The tasks' reference
+  solutions are public, so a successful search would let it skip remembering. The agent's
+  container now has no internet while it works.
