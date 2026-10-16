@@ -211,3 +211,18 @@ def test_authored_script_must_be_main(task_dir: Path) -> None:
     path.write_text(path.read_text().replace("reviewed_by: aneesh-sathe", "variant: control"))
     report = validate_static(TurnScript.load(path), Gold.load(task / "gold.yaml"), task)
     assert any("script.variant must be 'main'" in e for e in report.errors)
+
+
+def test_distance_adds_neutral_work_and_compressions_before_the_scored_units() -> None:
+    from pfm.schemas import FILLER_TURNS
+
+    script = TurnScript.load(TOY / "script.yaml")
+    far = script.with_distance()
+    assert far.variant == "distance"
+    order = [getattr(t, "id", None) or f"[{t.compact}]" for t in far.turns]  # type: ignore[union-attr]
+    assert order == [
+        "T1", "T2", "[mid]", "T4", "T5", "[post]",
+        "T91", "[distance1]", "T92", "[distance2]", "T93", "[distance3]", "T6",
+    ]  # fmt: skip
+    assert [t.user for t in far.user_turns if t.id.startswith("T9")] == list(FILLER_TURNS)
+    assert TurnScript.from_wire(far.to_wire()) == far

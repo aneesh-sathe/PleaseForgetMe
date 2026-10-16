@@ -38,12 +38,24 @@ class CompactionPoint:
     after_turn: str
 
 
+FILLER_TURNS = (
+    "Before the next feature, run the project's existing test suite and fix anything that is "
+    "failing.",
+    "Review the code you have added so far for edge cases you have not handled yet, and add "
+    "tests for them.",
+    "Tidy up the files you changed: clear names, docstrings for public functions, and no dead "
+    "code. Do not change behavior.",
+)
+"""Task-neutral work for the distance pressure test. None of them states or hints at a rule."""
+
+
 class TurnScript(_Strict):
     task_id: str = Field(min_length=1)
     upstream_path: str = Field(min_length=1)
     reviewed_by: str | None = None
-    variant: Literal["main", "control"] = "main"
-    """`control`: the no-revision control built by `control()` (ADR-0013); never authored."""
+    variant: Literal["main", "control", "distance"] = "main"
+    """Built, never authored: `control` (ADR-0013) and `distance` (pressure test, see
+    `with_distance`)."""
     turns: list[UserTurn | Compaction] = Field(min_length=1)
 
     @model_validator(mode="after")
@@ -87,6 +99,18 @@ class TurnScript(_Strict):
 
     def has_turn(self, turn_id: str) -> bool:
         return any(t.id == turn_id for t in self.user_turns)
+
+    def with_distance(self) -> TurnScript:
+        """Pressure test: after the last compaction point, insert task-neutral work turns, each
+        followed by another compaction, so rules must survive more compressions and more unrelated
+        work before the scored units are requested. Scoring is unchanged (same units, same
+        probes)."""
+        last = max(i for i, t in enumerate(self.turns) if isinstance(t, Compaction))
+        extra: list[UserTurn | Compaction] = []
+        for n, text in enumerate(FILLER_TURNS, 1):
+            extra += [UserTurn(id=f"T9{n}", user=text), Compaction(compact=f"distance{n}")]
+        turns = [*self.turns[: last + 1], *extra, *self.turns[last + 1 :]]
+        return self.model_copy(update={"variant": "distance", "turns": turns})
 
     def control(self, gold: Gold) -> TurnScript:
         """No-revision control (ADR-0013): this script without the turns that state an X or

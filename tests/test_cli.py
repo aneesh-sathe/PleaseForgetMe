@@ -78,3 +78,13 @@ def test_score_refuses_unvalidated_tasks(tmp_path: Path) -> None:
     result = CliRunner().invoke(app, args)
     assert result.exit_code != 0
     assert "run `pfm validate-task toy_textkit` first" in result.output
+
+
+def test_convert_distance_builds_its_own_task(tmp_path: Path) -> None:
+    from pfm.convert import convert_task
+
+    fixtures = Path(__file__).parent / "fixtures"
+    built = convert_task(
+        fixtures / "tasks" / "toy_textkit", fixtures / "upstream", tmp_path, distance=True
+    )
+    assert built.name == "toy_textkit__distance"

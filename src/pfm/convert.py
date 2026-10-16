@@ -82,12 +82,9 @@ def _write_exec(path: Path, content: str) -> None:
     path.chmod(0o755)
 
 
-CONTROL_SUFFIX = "__control"
-
-
 def build_name(script: TurnScript) -> str:
-    """Harbor task directory and name: the task id, plus a suffix for the ADR-0013 control."""
-    return script.task_id + (CONTROL_SUFFIX if script.variant == "control" else "")
+    """Harbor task directory and name: the task id, plus a suffix for a built variant."""
+    return script.task_id + ("" if script.variant == "main" else f"__{script.variant}")
 
 
 def _task_toml(script: TurnScript, upstream: dict[str, Any]) -> dict[str, Any]:
@@ -122,7 +119,11 @@ def _task_toml(script: TurnScript, upstream: dict[str, Any]) -> dict[str, Any]:
 
 
 def convert_task(
-    task_dir: Path, upstream_root: Path, out_root: Path, control: bool = False
+    task_dir: Path,
+    upstream_root: Path,
+    out_root: Path,
+    control: bool = False,
+    distance: bool = False,
 ) -> Path:
     """Build a single-step Harbor task. `control=True` builds the no-revision control (ADR-0013):
     same environment and verifier, script without the revision turns."""
@@ -133,6 +134,8 @@ def convert_task(
         raise ConversionError(f"{task_dir.name}: " + "; ".join(report.errors))
     if control:
         script = script.control(gold)
+    elif distance:
+        script = script.with_distance()
     upstream = upstream_root / script.upstream_path
     if not (upstream / "task.toml").is_file():
         raise ConversionError(f"upstream task not found: {upstream}")

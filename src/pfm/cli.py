@@ -208,7 +208,9 @@ def sweep(
     build = sweep_dir / "build"
     variants = {(t.task_id, t.variant) for t in trials}
     task_paths = {
-        (task, variant): convert_task(tasks_dir / task, upstream, build, variant == "control")
+        (task, variant): convert_task(
+            tasks_dir / task, upstream, build, variant == "control", variant == "distance"
+        )
         for task, variant in sorted(variants)
     }
     config_path = None
