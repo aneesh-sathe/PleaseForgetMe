@@ -23,7 +23,7 @@ from pfm.schemas import AUTHORED_PROBE_PREFIX, Gold, TurnScript, validate_static
 UPSTREAM_URL = "https://github.com/scaleapi/SWE-Interact.git"
 UPSTREAM_SHA = "b32f98c3b8f76ca65e84341d1f30e5af7135f85d"
 CONTAINER_PROBE_DIR = "pfm_probes/"
-AGENT_TIMEOUT_SEC = 7200.0
+AGENT_TIMEOUT_SEC = 14400.0  # 4 h: full-history runs with a 1M-token window are long
 PROBE_TIMEOUT_EXTRA_SEC = 600.0
 _DROP_FROM_ENVIRONMENT = {"docker-compose.yaml", "docker-compose.yml", "user-server"}
 

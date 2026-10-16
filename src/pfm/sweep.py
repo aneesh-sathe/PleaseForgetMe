@@ -50,6 +50,8 @@ class SweepSpec(BaseModel):
     """Projection until this sweep has its own measurements (SPEC §9: ~$51 for ~200 runs)."""
     fake_model_script: Path | None = None
     """$0 runs with the stock scripted model (tests and flow checks)."""
+    run_config: dict = Field(default_factory=dict)
+    """RunConfig overrides for every trial (e.g. budget_per_run_usd)."""
 
     @classmethod
     def load(cls, path: Path) -> "SweepSpec":
@@ -243,6 +245,7 @@ def harbor_runner(
     task_paths: dict[tuple[str, str], Path],
     tasks_dir: Path,
     env_file: Path | None,
+    config_path: Path | None = None,
 ) -> RunTrial:
     """Runs one trial as `harbor run` (the same command as `pfm run`), logging to the job dir."""
     from pfm.cli import harbor_command
@@ -260,6 +263,7 @@ def harbor_runner(
             env_file=env_file,
             seed=trial.seed,
             gold_path=gold,
+            config_path=config_path,
         )
         with (jobs / "harbor.log").open("w") as fh:
             subprocess.run(cmd, stdout=fh, stderr=subprocess.STDOUT, check=False)

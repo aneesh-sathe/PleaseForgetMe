@@ -98,7 +98,7 @@ docs/           SPEC.md PLAN.md decisions/
 ## Key decisions (summary; ADRs are authoritative)
 - The agent is stock mini-swe-agent; the human in its interactive mode is replaced by the turn
   script (ADR-0011). Tasks are single Harbor steps; compaction only at scripted turn boundaries
-  (ADR-0001, 0009). Context ceiling 250K is a safety limit, not a trigger.
+  (ADR-0001, 0009). Context ceiling 1M (the provider's window) is a safety limit, not a trigger.
 - Compacted context = stock system message + stock instance message whose task is the summary
   (Codex-style prompt) + arm slot; caps `B_sum` 2,000, `B_slot` 1,500, `summary` gets 3,500
   (ADR-0005).
@@ -122,6 +122,10 @@ docs/           SPEC.md PLAN.md decisions/
 - mini-swe-agent is synchronous and Harbor is async: the agent runs in a worker thread and
   environment calls are scheduled on Harbor's loop (`run_coroutine_threadsafe`).
 - OpenRouter free models allow 50 requests/day on accounts without credits; a full task needs more.
+- LiteLLM rejects a top-level `reasoning_effort` for `openrouter/deepseek/deepseek-v4.1-flash` and
+  stock `drop_params: true` silently drops it; pfm sends it as OpenRouter's `reasoning: {effort}`.
+- DeepSeek bills half price in its off-peak window (16:30-00:30 UTC, OpenRouter passes it through);
+  start sweeps inside it.
 - `docker run -v` needs absolute host paths; resolve paths before building docker commands.
 - Harbor's `network_mode = "no-network"` is rejected on Docker Desktop (its kernel lacks
   `CONFIG_NFT_FIB_INET`); pfm isolates the agent by disconnecting the container instead.

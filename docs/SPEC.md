@@ -152,7 +152,8 @@ so stock instructions (how to work, how to submit) survive and the earlier conve
   (`runs/ledger.jsonl`). Exceeding either raises before the next call.
 
 ### 5.4 Context ceiling
-- `max_context_tokens` (default 250K) is checked against API-reported prompt tokens before each call.
+- `max_context_tokens` (default 1M: the DeepSeek provider's 1,048,576-token window minus room for the
+  reply; ADR-0009 amendment) is checked against API-reported prompt tokens before each call.
 - `full`: crossing it ends the run with status `context_overflow` (reported, never silently compacted).
 - Compacted arms: crossing it before the next scripted point triggers an emergency compaction,
   logged. It runs in stock `query()` (stock's documented hook point) before the call that would
@@ -163,6 +164,7 @@ so stock instructions (how to work, how to submit) survive and the earlier conve
 ### 5.5 Model
 `deepseek/deepseek-v4.1-flash` via OpenRouter through stock mini-swe-agent's `LitellmModel`,
 provider pinned to `DeepSeek` with `allow_fallbacks=false`, one fixed reasoning effort for all arms
+(sent in OpenRouter's `reasoning` field; a top-level `reasoning_effort` is dropped by LiteLLM)
 (the summarizer uses the same model and settings). Fallback model:
 `qwen/qwen3.8-27b` on DeepInfra bf16. See ADR-0004.
 
@@ -328,9 +330,10 @@ mean per trial once 3 exist) and stops launching at its own budget or the global
 Budget: $150 hard cap. The pre-pilot estimate (about $51) assumed short runs. The paid smoke run
 (2026-10-15) took 101 calls for 3 of 8 turns, with context growing to 128K tokens; 97% of input
 tokens were cache hits, so cost is dominated by cache-hit pricing ($0.006/1M on the DeepSeek
-provider vs $0.30 fresh). Re-priced, a complete `full` run is about $0.5-0.6 and compacted arms
-less, so the full plan (about 235 runs with reruns) is roughly $80-110: inside the cap only with a
-provider that discounts cache hits. The pilot measures the real figure (gate b).
+provider vs $0.30 fresh). Measured on DeepSeek (pilot stage 1, 2026-10-16, all 8 turns): $0.46-0.86
+per run at list price, and exactly half that in DeepSeek's off-peak window (16:30-00:30 UTC). The full
+plan (about 235 runs with reruns) is therefore about $146 at list price or about $73 off-peak:
+sweeps run in the off-peak window.
 
 **Week-2 gate (2026-10-21):** continue if (a) errors appear in `summary` vs `full`, (b) measured cost
 per run keeps the full plan under $150, (c) in the no-revision control (ADR-0013), X' is followed in
