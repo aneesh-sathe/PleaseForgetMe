@@ -7,12 +7,13 @@ the earlier conversation does not. Every compacting arm uses the same summarizer
 requirement block rendered by `render_slot`.
 """
 
+import json
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, ClassVar, Literal
 
-from pfm.config import RunConfig, truncate_to_tokens
+from pfm.config import CHARS_PER_TOKEN, RunConfig, truncate_to_tokens
 from pfm.schemas import CompactionPoint, Gold, TurnScript, gold_active_state
 
 # Adapted from Codex CLI (Apache-2.0): codex-rs/prompts/templates/compact/prompt.md
@@ -138,6 +139,29 @@ class SummaryOnly(ContextPolicy):
         return [messages[0], ctx.render_instance(compacted_task(summary))]
 
 
+class Truncate(ContextPolicy):
+    """Crude recency-based context management, as many agents do: keep the stock system message
+    and the first user message (T1), then the most recent messages that fit the same budget as
+    `summary` (B_sum + B_slot); drop everything in between. No summary, no requirement list."""
+
+    name = "truncate"
+
+    def compact(self, messages: list[dict], ctx: CompactionContext) -> list[dict]:
+        budget = (ctx.cfg.b_sum + ctx.cfg.b_slot) * CHARS_PER_TOKEN
+        start, size = len(messages), 0
+        for i in range(len(messages) - 1, 1, -1):
+            m = messages[i]
+            n = len(json.dumps(m.get("content") or "")) + len(json.dumps(m.get("tool_calls") or ""))
+            if size + n > budget:
+                break
+            size, start = size + n, i
+        while start < len(messages) and messages[start].get("role") == "tool":
+            start += 1  # never keep a tool result whose call was dropped
+        tail = messages[start:]
+        ctx.log.update(kept_recent=len(tail), dropped=len(messages) - 2 - len(tail))
+        return [*messages[:2], *tail]
+
+
 class SlotPolicy(ContextPolicy):
     """Summary capped at B_sum plus a requirement slot capped at B_slot (SPEC §3, §5.2).
     Subclasses differ only in which requirement view they render."""
@@ -176,7 +200,7 @@ class Oracle(SlotPolicy):
 
 
 POLICIES: dict[str, type[ContextPolicy]] = {
-    p.name: p for p in (FullContext, SummaryOnly, PinAll, LivingSpec, Oracle)
+    p.name: p for p in (FullContext, SummaryOnly, Truncate, PinAll, LivingSpec, Oracle)
 }
 
 

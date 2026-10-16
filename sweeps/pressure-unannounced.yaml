@@ -1,0 +1,14 @@
+# Pressure test C (2026-10-16), one task: does memory fail when the agent cannot build ahead
+# (features not announced in message 1) or when old messages are simply cut off (truncate)?
+# Run with --tasks-dir build/exp-tasks (the unannounced script is an experimental copy).
+name: pressure-unannounced
+tasks:
+  - deepswe_sqlite-utils-safe-import-checkpoints
+  - deepswe_sqlite-utils-safe-import-checkpoints-unannounced
+arms: [summary, truncate]
+allow_unreviewed: true
+parallel: 4
+budget_usd: 2.5
+est_cost_per_trial_usd: 0.5
+run_config:
+  budget_per_run_usd: 1.0

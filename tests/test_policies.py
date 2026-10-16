@@ -190,3 +190,20 @@ def test_oracle_renders_gold_like_living_spec() -> None:
     ]
     assert "X1" not in out[1]["content"]
     assert "Z1" not in out[1]["content"]
+
+
+def test_truncate_keeps_first_message_and_recent_tail_only() -> None:
+    history: list[dict] = [SYSTEM, {"role": "user", "content": "T1: rules"}]
+    for i in range(20):  # 20 tool round trips of ~400 characters each
+        call = {"id": f"c{i}", "type": "function", "function": {"name": "bash", "arguments": "{}"}}
+        history.append({"role": "assistant", "content": "", "tool_calls": [call]})
+        history.append({"role": "tool", "tool_call_id": f"c{i}", "content": "x" * 400})
+    history.insert(12, {"role": "user", "content": "T4: change of plan"})
+    c = ctx(["unused"], [], b_sum=300, b_slot=200)  # 500 tokens = 2,000 characters
+    out = get_policy("truncate").compact(history, c)
+    assert out[:2] == history[:2]
+    assert {"role": "user", "content": "T4: change of plan"} not in out  # the middle is dropped
+    assert out[2]["role"] == "assistant"  # never starts with an orphan tool result
+    assert out[-1] == history[-1]
+    assert sum(len(m.get("content") or "") for m in out[2:]) <= 2000
+    assert c.log["dropped"] > 0
