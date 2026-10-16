@@ -12,7 +12,7 @@ An event is one (requirement, post-compaction unit) observation:
 import csv
 import fnmatch
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Literal
 
@@ -30,6 +30,7 @@ Outcome = Literal[
     "dropped",
     "broken",
     "missing",
+    "incomplete",
 ]
 
 RESULTS_FILE = "pfm_results.json"
@@ -158,7 +159,7 @@ def score_trial(trial_dir: Path, task_dir: Path, core_path: Path | None = None) 
     # No verifier output (e.g. the agent run errored): every event is reported as `missing`.
     results = load_results(results_path) if results_path.exists() else {}
     core = json.loads(core_path.read_text()) if core_path and core_path.exists() else None
-    return score(
+    events = score(
         script,
         gold,
         results,
@@ -167,6 +168,11 @@ def score_trial(trial_dir: Path, task_dir: Path, core_path: Path | None = None) 
         core=core,
         variant=run_meta.get("variant", "main"),
     )
+    if run_meta.get("status", "completed") != "completed":
+        # The run stopped before the end of the script (context, budget or step limit, error):
+        # its unwritten units say nothing about broken code or memory (SPEC §8.1).
+        events = [replace(e, outcome="incomplete") for e in events]
+    return events
 
 
 def write_events(events: list[Event], path: Path) -> None:

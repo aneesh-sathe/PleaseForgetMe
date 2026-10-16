@@ -178,3 +178,19 @@ def test_trial_without_verifier_results_scores_missing(tmp_path: Path) -> None:
     (trial / "agent").mkdir(parents=True)
     (trial / "agent" / "pfm_run.json").write_text(json.dumps({"arm": "full"}))
     assert {e.outcome for e in score_trial(trial, TASK)} == {"missing"}
+
+
+def test_events_of_an_unfinished_run_are_incomplete(tmp_path: Path) -> None:
+    trial = tmp_path / "toy__overflow"
+    (trial / "agent").mkdir(parents=True)
+    (trial / "verifier").mkdir()
+    run = {"arm": "full", "status": "context_overflow"}
+    (trial / "agent" / "pfm_run.json").write_text(json.dumps(run))
+    # The unit was never written: its core tests fail, which would otherwise read as `broken`.
+    failing = {
+        t.replace("probes/", "pfm_probes/"): "failed" for t in results(test_pad_preserves_case=F)
+    }
+    (trial / "verifier" / "pfm_results.json").write_text(json.dumps({"results": failing}))
+    events = score_trial(trial, TASK)
+    assert {e.outcome for e in events} == {"incomplete"}
+    assert {e.requirement for e in events} == {"X1", "R1", "Z1"}
