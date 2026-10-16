@@ -88,6 +88,8 @@ docs/           SPEC.md PLAN.md decisions/
 - The agent is **stock mini-swe-agent**. Do not change its prompts, templates, tools, or control flow;
   the only overrides are the scripted-user input hook and the compaction hook (ADR-0011). Any new
   deviation from stock needs an ADR and a line in SPEC §5.1.
+- The agent has no internet (ADR-0016): the upstream spec and solution are public. Never run the
+  sweep with `allow_network`.
 - The model never sees future turns, gold files, probes, or `xprime` patches. Probes live in `tests/`
   of the Harbor task, which is only copied in at verification.
 - Every paid call goes through `BudgetGuard` and is recorded in `runs/ledger.jsonl`. Cap: $150 total.
@@ -122,6 +124,8 @@ docs/           SPEC.md PLAN.md decisions/
   environment calls are scheduled on Harbor's loop (`run_coroutine_threadsafe`).
 - OpenRouter free models allow 50 requests/day on accounts without credits; a full task needs more.
 - `docker run -v` needs absolute host paths; resolve paths before building docker commands.
+- Harbor's `network_mode = "no-network"` is rejected on Docker Desktop (its kernel lacks
+  `CONFIG_NFT_FIB_INET`); pfm isolates the agent by disconnecting the container instead.
 - Prefer rules implemented inside each unit (e.g. per-format parser code) over rules in shared code:
   a new unit that reuses shared code inherits the rule for free, so nothing can be forgotten.
 - X' variants must be local (change one observable behavior). A global X' (e.g. "return a copy")

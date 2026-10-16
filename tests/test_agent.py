@@ -342,6 +342,55 @@ def test_no_revision_control_end_to_end_in_harbor(tmp_path: Path) -> None:
     assert {e.requirement for e in events} == {"X1", "R1", "Z1"}  # same units as main runs
 
 
+NET_PROBE = (
+    'python -c "import urllib.request as u\n'
+    "try:\n    u.urlopen('http://example.com', timeout=10); print('NET_OPEN')\n"
+    "except Exception as e:\n    print('NET_BLOCKED', type(e).__name__)\""
+)
+
+
+@pytest.mark.docker
+@pytest.mark.skipif(not docker_available(), reason="Docker daemon not running")
+def test_agent_has_no_network_but_verifier_does(tmp_path: Path) -> None:
+    from pfm.cli import harbor_command
+    from pfm.convert import convert_task
+
+    built = convert_task(TOY, TOY.parents[1] / "upstream", tmp_path / "build")
+    # The verifier phase records whether it can reach the internet.
+    test_sh = built / "tests" / "test.sh"
+    probe = (
+        'python -c "import urllib.request as u\n'
+        "try:\n    u.urlopen('http://example.com', timeout=10); r = 'NET_OPEN'\n"
+        "except Exception as e:\n    r = 'NET_BLOCKED ' + type(e).__name__\n"
+        "open('/logs/verifier/net.txt', 'w').write(r)\"\n"
+    )
+    text = test_sh.read_text()
+    assert text.rstrip().endswith("exit $rc")
+    test_sh.write_text(text.rstrip().removesuffix("exit $rc") + probe + "\nexit $rc\n")
+    outputs = submit_each_turn(NET_PROBE)  # T1's first command probes the network
+    fake = tmp_path / "fake.json"
+    fake.write_text(json.dumps({"outputs": outputs}))
+    cmd = harbor_command(
+        built,
+        arm="full",
+        jobs_dir=tmp_path / "jobs",
+        fake_model_script=fake,
+        ledger_path=tmp_path / "ledger.jsonl",
+    )
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
+    assert proc.returncode == 0, proc.stdout[-3000:] + proc.stderr[-3000:]
+    trial = next((tmp_path / "jobs").glob("*/toy_textkit__*"))
+    messages = json.loads((trial / "agent" / "mini_trajectory.json").read_text())["messages"]
+    outputs = [m["content"] for m in messages if m.get("role") == "tool"]
+    probe_output = next(o for o in outputs if "NET_" in o)  # the probe command's own output
+    assert "NET_BLOCKED" in probe_output
+    assert "NET_OPEN" not in probe_output
+    run_rec = json.loads((trial / "agent" / "pfm_run.json").read_text())
+    assert run_rec["agent_network"] == "isolated"
+    assert (trial / "verifier" / "net.txt").read_text().startswith("NET_OPEN")
+    assert (trial / "verifier" / "reward.txt").read_text().strip() == "0"  # no code was written
+
+
 def run_in_thread(local_env, fn):
     """Call a sync env method from a worker thread while the loop serves Harbor calls."""
 

@@ -22,6 +22,7 @@ from harbor.agents.base import BaseAgent
 from harbor.agents.options import AgentOptions
 from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
+from harbor.models.environment_type import EnvironmentType
 from minisweagent.agents import interactive
 from minisweagent.config import get_config_path
 from minisweagent.models.litellm_model import LitellmModel
@@ -30,6 +31,7 @@ from pydantic import Field
 from pfm import __version__
 from pfm.agent.agent import ScriptedUserAgent
 from pfm.agent.environment import HarborMiniEnvironment
+from pfm.agent.isolation import NetworkIsolation
 from pfm.agent.model import MeteredMiniModel, extraction_completer, summarize
 from pfm.agent.policies import (
     SUMMARIZER_PROMPT_VERSION,
@@ -77,6 +79,9 @@ class PfmAgentOptions(AgentOptions):
         default=None, description="Host path of the task's gold.yaml (oracle arm only)"
     )
     workdir: str = Field(default="/app", description="Repository path inside the container")
+    allow_network: bool = Field(
+        default=False, description="Debug only: leave the container online during the agent run"
+    )
     fake_model_script: str | None = Field(
         default=None,
         description='JSON {"outputs": [...], "summaries": [...], "extractions": [...]} for '
@@ -238,8 +243,14 @@ class PfmAgent(BaseAgent):
             Gold.load(Path(opts.gold_path)) if opts.gold_path else None,
         )
         error = None
+        isolate = not opts.allow_network and environment.type() == EnvironmentType.DOCKER
+        network = "isolated" if isolate else "open"
         try:
-            exit_info = await asyncio.to_thread(agent.run_script, script)
+            if isolate:  # ADR-0016: no internet for the agent, restored for the verifier
+                async with NetworkIsolation(environment.session_id):
+                    exit_info = await asyncio.to_thread(agent.run_script, script)
+            else:
+                exit_info = await asyncio.to_thread(agent.run_script, script)
         except Exception as e:  # stock run() re-raises after recording the exit message
             exit_info, error = {"exit_status": type(e).__name__}, f"{type(e).__name__}: {e}"
         exit_status = exit_info.get("exit_status", "")
@@ -252,6 +263,7 @@ class PfmAgent(BaseAgent):
             "arm": opts.arm,
             "variant": script.variant,
             "task_id": script.task_id,
+            "agent_network": network,
             "status": status,
             "exit_status": exit_status,
             "error": error,
