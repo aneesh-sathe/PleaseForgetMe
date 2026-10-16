@@ -215,3 +215,16 @@ def test_sweep_end_to_end_resumes_without_rerunning(
     assert again.exit_code == 0, again.output
     assert "start " not in again.output  # nothing ran twice
     assert len((tmp_path / "runs/sweeps/e2e/state.jsonl").read_text().splitlines()) == 2
+
+
+def test_run_config_reaches_every_trial(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import pfm.sweep as sweep_mod
+
+    seen: list[list[str]] = []
+    monkeypatch.setattr(sweep_mod.subprocess, "run", lambda cmd, **_kw: seen.append(cmd))
+    config = tmp_path / "run_config.yaml"
+    s = spec(run_config={"budget_per_run_usd": 3.0})
+    run = sweep_mod.harbor_runner(s, {("a", "main"): tmp_path / "a"}, tmp_path, None, config)
+    run(Trial("a", "full", 0), tmp_path / "jobs")
+    args = [seen[0][i + 1] for i, a in enumerate(seen[0]) if a == "--ak"]
+    assert f"config={config.resolve()}" in args

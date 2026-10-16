@@ -198,15 +198,15 @@ def test_fake_run_never_falls_back_to_a_real_extractor(local_env, tmp_path: Path
         run(local_env, tmp_path, "living_spec", submit_each_turn("true"), ["S1", "S2"])
 
 
-def inflated(output: dict, prompt_tokens: int = 300_000) -> dict:
-    """A fake response whose API-reported prompt size is over the 250K ceiling."""
+def inflated(output: dict, prompt_tokens: int = 1_100_000) -> dict:
+    """A fake response whose API-reported prompt size is over the 1M ceiling."""
     usage = {"prompt_tokens": prompt_tokens, "completion_tokens": 10, "cost": 0.0}
     return {**output, "extra": {**output["extra"], "response": {"usage": usage}}}
 
 
 def test_compacting_arm_compacts_once_at_the_ceiling(local_env, tmp_path: Path) -> None:
     outputs = submit_each_turn("echo hi > out.txt")
-    outputs[0] = inflated(outputs[0])  # T1's first call reports 300K prompt tokens
+    outputs[0] = inflated(outputs[0])  # T1's first call reports 1.1M prompt tokens
     agent, info = run(
         local_env, tmp_path, "summary", outputs, ["SUM-EMERGENCY", "SUM-MID", "SUM-POST"]
     )

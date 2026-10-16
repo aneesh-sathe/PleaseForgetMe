@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+import yaml
 
 from pfm import __version__
 from pfm.config import RunConfig
@@ -185,7 +186,9 @@ def sweep(
     )
 
     spec = SweepSpec.load(spec_path)
-    cfg = RunConfig.model_validate({"model": spec.model} if spec.model else {})
+    cfg = RunConfig.model_validate(
+        {**spec.run_config, **({"model": spec.model} if spec.model else {})}
+    )
     tasks = resolve_tasks(spec, tasks_dir)
     unvalidated = [t for t in tasks if not (validation / t / CORE_FILE).is_file()]
     if unvalidated:
@@ -208,7 +211,12 @@ def sweep(
         (task, variant): convert_task(tasks_dir / task, upstream, build, variant == "control")
         for task, variant in sorted(variants)
     }
-    runner = harbor_runner(spec, task_paths, tasks_dir, Path(".env"))
+    config_path = None
+    if spec.run_config:
+        config_path = sweep_dir / "run_config.yaml"
+        config_path.parent.mkdir(parents=True, exist_ok=True)
+        config_path.write_text(yaml.safe_dump(spec.run_config))
+    runner = harbor_runner(spec, task_paths, tasks_dir, Path(".env"), config_path)
     stop = run_sweep(spec, trials, state, cfg, runner, sweep_dir, typer.echo)
     typer.echo(f"stopped: {stop}")
 

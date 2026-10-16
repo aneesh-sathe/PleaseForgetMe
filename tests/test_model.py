@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -160,3 +161,18 @@ def test_extraction_completer_respects_budget(
     m = metered(cfg, FakeInner(), per_run=0.0)
     with pytest.raises(BudgetExceeded):
         extraction_completer(m)([{"role": "user", "content": "extract"}])
+
+
+def test_openrouter_model_sends_effort_where_it_is_not_dropped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from pfm.agent.harbor_agent import build_model, stock_config
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-test")
+    model = build_model(RunConfig(reasoning_effort="high"), stock_config(), None)
+    kwargs = model.config.model_kwargs
+    assert kwargs["extra_body"]["reasoning"] == {"effort": "high"}
+    assert kwargs["extra_body"]["provider"] == {"order": ["DeepSeek"], "allow_fallbacks": False}
+    # LiteLLM rejects a top-level reasoning_effort for this model and stock drop_params drops it.
+    assert "reasoning_effort" not in kwargs
+    assert "sk-test" not in json.dumps(model.config.model_dump(), default=str)

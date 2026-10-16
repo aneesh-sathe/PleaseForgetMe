@@ -122,11 +122,13 @@ def build_model(cfg: RunConfig, stock: dict[str, Any], fake_outputs: list[dict] 
     model_cfg["cost_tracking"] = "ignore_errors"  # pfm's ledger tracks OpenRouter-reported cost
     model_cfg["model_kwargs"] = {
         **model_cfg.get("model_kwargs", {}),
+        # Effort goes in OpenRouter's own `reasoning` field: LiteLLM rejects a top-level
+        # reasoning_effort for this model, and stock drop_params would silently drop it.
         "extra_body": {
             "provider": {"order": cfg.provider_order, "allow_fallbacks": False},
             "usage": {"include": True},
+            "reasoning": {"effort": cfg.reasoning_effort},
         },
-        "reasoning_effort": cfg.reasoning_effort,
         "timeout": cfg.request_timeout_sec,
     }
     return LitellmModel(**model_cfg)

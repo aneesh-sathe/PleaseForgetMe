@@ -48,7 +48,9 @@ class RunConfig(BaseModel):
     # Compaction caps (ADR-0005) and context ceiling (ADR-0009)
     b_sum: int = 2_000
     b_slot: int = 1_500
-    max_context_tokens: int = 250_000
+    max_context_tokens: int = 1_000_000
+    """Safety ceiling (ADR-0009): the DeepSeek provider's 1,048,576-token window, minus room for the
+    reply. The pilot's full-history runs reached 368K tokens."""
 
     # Budget (SPEC §5.3)
     budget_per_run_usd: float = 2.0
