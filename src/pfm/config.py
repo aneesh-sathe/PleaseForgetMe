@@ -57,6 +57,12 @@ class RunConfig(BaseModel):
     budget_total_usd: float = 150.0
     ledger_path: Path = Path("runs/ledger.jsonl")
 
+    # The project as a second memory (pivot experiment, pfm.agent.workspace)
+    snapshot_workspace: bool = True
+    """Save the agent's changes to the project at every scripted point."""
+    scrub_workspace: bool = False
+    """At every scripted point, remove the agent's own tests, notes and scratch files."""
+
     # Requirement extraction cache, shared by every arm of a seed (SPEC §6, ADR-0006)
     seed: int = 0
     """Noise-seed index. Arms of one seed share an extraction; another seed re-extracts."""

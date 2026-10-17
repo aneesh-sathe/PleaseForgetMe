@@ -44,6 +44,8 @@ class ScriptState:
 
     pending: list[UserTurn | Compaction]
     points: list[CompactionPoint]
+    workspace: list[dict[str, Any]] = field(default_factory=list)
+    """What `point_hook` did at each scripted point (snapshots, cleaning)."""
     turns: list[TurnLog] = field(default_factory=list)
     compactions: list[dict[str, Any]] = field(default_factory=list)
     pending_point: CompactionPoint | None = None
@@ -64,6 +66,7 @@ class ScriptedUserAgent(InteractiveAgent):
         super().__init__(*args, **kwargs)
         self.compactor = compactor
         self.context_ceiling = context_ceiling
+        self.point_hook: Callable[[CompactionPoint], dict[str, Any]] | None = None
         self.script_state: ScriptState | None = None
 
     def render_instance(self, task: str) -> dict:
@@ -103,6 +106,8 @@ class ScriptedUserAgent(InteractiveAgent):
         )
         if is_new_task and state is not None and state.pending_point is not None:
             point, state.pending_point = state.pending_point, None
+            if self.point_hook is not None:  # runs in every arm, before any compaction
+                state.workspace.append({"name": point.name, **self.point_hook(point)})
             if self.compactor is not None:
                 self._compact(point, emergency=False)
         return super().add_messages(*messages)
