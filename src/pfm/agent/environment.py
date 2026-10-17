@@ -65,6 +65,12 @@ class HarborMiniEnvironment(DockerEnvironment):
         )
         return future.result()
 
+    def harness_exec(self, command: str, timeout: int = 120) -> str:
+        """Run a harness-side command in the task container (never shown to the model, never
+        checked for the submit marker). Returns stdout and stderr together."""
+        result = self._run(f"bash -c {shlex.quote(command)} 2>&1", timeout)
+        return (result.stdout or "") + (result.stderr or "")
+
     def execute(self, action: dict, cwd: str = "", *, timeout: int | None = None) -> dict[str, Any]:
         command = action.get("command", "")
         if cwd and cwd != self.config.cwd:

@@ -391,6 +391,41 @@ def test_agent_has_no_network_but_verifier_does(tmp_path: Path) -> None:
     assert (trial / "verifier" / "reward.txt").read_text().strip() == "0"  # no code was written
 
 
+@pytest.mark.docker
+@pytest.mark.skipif(not docker_available(), reason="Docker daemon not running")
+def test_workspace_snapshot_and_scrub_in_harbor(tmp_path: Path) -> None:
+    from pfm.cli import harbor_command
+    from pfm.convert import convert_task
+
+    built = convert_task(TOY, TOY.parents[1] / "upstream", tmp_path / "build")
+    notes = "printf 'rules: lowercase output' > /app/NOTES.md && mkdir -p /app/tests"
+    notes += " && printf 'def test_mine():\\n    assert True\\n' > /app/tests/test_mine.py"
+    write = f"cat > /app/textkit/core.py <<'EOF'\n{FINAL_CORE}\nEOF"
+    outputs = submit_each_turn(f"{notes} && {write}")
+    fake = tmp_path / "fake.json"
+    fake.write_text(json.dumps({"outputs": outputs, "summaries": ["S-MID", "S-POST"]}))
+    config = tmp_path / "config.yaml"
+    config.write_text("scrub_workspace: true\n")
+    cmd = harbor_command(
+        built,
+        arm="summary",
+        jobs_dir=tmp_path / "jobs",
+        fake_model_script=fake,
+        ledger_path=tmp_path / "ledger.jsonl",
+        config_path=config,
+    )
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
+    assert proc.returncode == 0, proc.stdout[-3000:] + proc.stderr[-3000:]
+    trial = next((tmp_path / "jobs").glob("*/toy_textkit__*"))
+    run_rec = json.loads((trial / "agent" / "pfm_run.json").read_text())
+    mid = next(w for w in run_rec["workspace"] if w["name"] == "mid")
+    assert "deleted NOTES.md" in mid["scrubbed"]
+    assert "deleted tests/test_mine.py" in mid["scrubbed"]
+    snapshot = (trial / "agent" / mid["snapshot"]).read_text()
+    assert "rules: lowercase output" in snapshot  # recorded before cleaning
+    assert (trial / "verifier" / "reward.txt").read_text().strip() == "1"  # requested code kept
+
+
 def run_in_thread(local_env, fn):
     """Call a sync env method from a worker thread while the loop serves Harbor calls."""
 

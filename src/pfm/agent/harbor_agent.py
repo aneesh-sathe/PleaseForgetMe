@@ -41,6 +41,7 @@ from pfm.agent.policies import (
     get_policy,
     gold_slot_entries,
 )
+from pfm.agent.workspace import SCRUB_SCRIPT, SNAPSHOT_CAP_CHARS, SNAPSHOT_SCRIPT
 from pfm.config import RunConfig
 from pfm.extract import EXTRACTOR_PROMPT_VERSION, CacheKey, ExtractionCache
 from pfm.llm import BudgetGuard, UsageLedger
@@ -146,6 +147,7 @@ def build_agent(
     fake_summaries: list[str] | None = None,
     fake_extractions: list[str] | None = None,
     gold: Gold | None = None,
+    snapshot_dir: Path | None = None,
 ) -> tuple[ScriptedUserAgent, MeteredMiniModel]:
     stock = stock_config()
     guard = BudgetGuard(ledger, cfg.budget_per_run_usd, cfg.budget_total_usd)
@@ -204,6 +206,20 @@ def build_agent(
         return policy.compact(messages, ctx), ctx.log
 
     agent.compactor = compact if policy.compacts else None
+
+    def at_point(point: CompactionPoint) -> dict[str, Any]:
+        log: dict[str, Any] = {}
+        if cfg.snapshot_workspace and snapshot_dir is not None:
+            snapshot_dir.mkdir(parents=True, exist_ok=True)
+            text = env.harness_exec(SNAPSHOT_SCRIPT)[:SNAPSHOT_CAP_CHARS]
+            (snapshot_dir / f"{point.name}.txt").write_text(text)
+            log["snapshot"] = f"{snapshot_dir.name}/{point.name}.txt"
+        if cfg.scrub_workspace:
+            log["scrubbed"] = [x for x in env.harness_exec(SCRUB_SCRIPT).splitlines() if x]
+        return log
+
+    if cfg.scrub_workspace or (cfg.snapshot_workspace and snapshot_dir is not None):
+        agent.point_hook = at_point
     return agent, model
 
 
@@ -243,6 +259,7 @@ class PfmAgent(BaseAgent):
             fake.get("summaries"),
             fake.get("extractions"),
             Gold.load(Path(opts.gold_path)) if opts.gold_path else None,
+            self.logs_dir / "workspace",
         )
         error = None
         isolate = not opts.allow_network and environment.type() == EnvironmentType.DOCKER
@@ -277,6 +294,7 @@ class PfmAgent(BaseAgent):
             "config": cfg.model_dump(mode="json"),
             "turns": [asdict(t) for t in state.turns] if state else [],
             "compactions": state.compactions if state else [],
+            "workspace": state.workspace if state else [],
             "emergency_compactions": sum(c["emergency"] for c in state.compactions) if state else 0,
             "model_calls": agent.n_calls,
             "peak_prompt_tokens": model.peak_prompt_tokens,
