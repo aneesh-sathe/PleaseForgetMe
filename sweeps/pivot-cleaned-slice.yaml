@@ -1,0 +1,16 @@
+# Pivot kill test (2026-10-17), limited by $2.83 of credit: the agent's own tests, notes and
+# scratch files are removed at every compaction point (scrub_workspace). Cut-off (truncate) is the
+# decisive cell; summary as far as the budget allows. Compare with the intact runs in
+# runs/sweeps/{pilot,pressure-unannounced}.
+name: pivot-cleaned-slice
+tasks:
+  - deepswe_sqlite-utils-safe-import-checkpoints
+  - deepswe_tomlkit-toml-table-converters
+  - deepswe_httpx-streaming-json-iteration
+arms: [truncate, summary]
+parallel: 2
+budget_usd: 2.5
+est_cost_per_trial_usd: 0.5
+run_config:
+  scrub_workspace: true
+  budget_per_run_usd: 0.9

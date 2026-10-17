@@ -3,9 +3,10 @@
 COMPSCI 621, Fall 2026. Team: Aneesh Sathe (@aneesh-sathe: harness, arms), Akarsh Gupta
 (@Akarsh-dundun: task scripting, gold labels, eval).
 
-**Question:** under a fixed context budget, how do context-management policies trade off
-*active-requirement forgetting* against *stale-requirement adherence* in coding agents, and does
-harness-resolved requirement state reduce both? We run a custom agent on SWE-Interact tasks with
+**Question (revised, ADR-0015):** how do common context-compression designs affect forgetting current
+requirements versus following outdated or withdrawn ones, and which wins when the compressed context
+and the project (code, the agent's own tests) disagree? Originally: how compaction trades off
+*active-requirement forgetting* against *stale-requirement adherence*. We run a custom agent on SWE-Interact tasks with
 scripted requirement revisions under five arms: `full`, `summary`, `pin_all`, `living_spec`, `oracle`.
 
 This file is the shared brain for humans and coding agents (`AGENTS.md` is a symlink to it).
@@ -48,11 +49,12 @@ uv run pfm sweep sweeps/pilot.yaml --dry-run            # plan + projected cost;
 ```
 
 ## Status (update when a phase gate passes)
-P1 and P2 harness done: all five arms, extractor + accuracy report, emergency compaction, no-revision
-control (ADR-0013), agent network isolation (ADR-0016), `pfm sweep`, metrics. 16 tasks validate on
-main (12 DeepSWE, 4 SWE-bench Pro); the 3 pilot tasks are reviewed. Paid smoke run done on a test
-provider (#13: works; cost needs cache-hit pricing). Next: pilot (#14, `sweeps/pilot.yaml`) once
-the paid provider is funded; more Pro tasks (#26-#29); reviews of the other 13 tasks.
+Pivot (ADR-0015 + amendment, `docs/PROPOSAL-v2.md`). Summary compression keeps requirements well;
+a cut-off that keeps the developer's first message makes the agent follow outdated rules, even when
+its own project holds the current ones (context decides: 0/49 errors when the context held only the
+current rule, 9/12 when only the outdated one). Next experiment: `sweeps/pivot-core.yaml` (full,
+summary, keep-first cut-off, recent-only cut-off, keep-first + requirements list), then scale-up and
+the workshop paper. Needs OpenRouter credit (about $40).
 
 ## Stack (pinned in `pyproject.toml` / `uv.lock`)
 Python 3.13 · Harbor 0.24.0 (task runner, Docker env, verifier) · **mini-swe-agent 2.4.6 (stock

@@ -17,3 +17,7 @@ One file per decision: Context, Decision, Alternatives, Consequences. Status is 
 | 0010 | Local Docker on Apple Silicon as the only compute | accepted |
 | 0011 | Stock mini-swe-agent with a scripted user | accepted |
 | 0012 | Alt patches: probes detect their events; core tests rule-neutral | accepted |
+| 0013 | No-revision control replaces the between-turn manipulation check | accepted |
+| 0014 | Extractor accuracy via a judge mapping to gold | accepted |
+| 0015 | Pivot: compression design, stale instructions, and the project as memory | accepted (amended) |
+| 0016 | No internet for the agent; the verifier keeps its network | accepted |

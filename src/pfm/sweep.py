@@ -36,9 +36,18 @@ class SweepSpec(BaseModel):
 
     name: str = Field(pattern=r"^[A-Za-z0-9._-]+$")
     tasks: list[str] | Literal["reviewed"]
-    arms: list[Literal["full", "summary", "truncate", "pin_all", "living_spec", "oracle"]] = Field(
-        min_length=1
-    )
+    arms: list[
+        Literal[
+            "full",
+            "summary",
+            "truncate",
+            "recent",
+            "truncate_spec",
+            "pin_all",
+            "living_spec",
+            "oracle",
+        ]
+    ] = Field(min_length=1)
     seeds: int = Field(default=1, ge=1)
     control: bool = False
     """Also run the no-revision control (full arm, seed 0) per task (ADR-0013)."""
