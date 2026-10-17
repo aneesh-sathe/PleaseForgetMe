@@ -21,14 +21,16 @@ of December (target 2026-12-04)**. Workshop target: AGENT@ICSE 2027 (2026-11-13,
 Agentic SE (2026-11-20, likely non-archival).
 
 ## P3' Core pivot experiment (due 2026-10-21)
-- Kill-test slice (cleaned project, 3 tasks); then 3 tasks × 6 conditions × 2 runs: full; summary and
-  cut-off, each with the project intact and cleaned; cut-off cleaned plus the current-requirements list.
-- Per-rule detector: current version in the compressed context, in the project (`pfm.locate`).
+- Kill-test slice done (2026-10-17, see ADR-0015 amendment). Next: 3 tasks × 5 conditions × 2 runs
+  (`sweeps/pivot-core.yaml`): full, summary, keep-first cut-off, recent-only cut-off, keep-first plus
+  the current-requirements list.
+- Per-rule detector: which version the compressed context and the project hold (`pfm.locate`,
+  `analysis/rule_location.py`), with a hand check of 30 labels.
 - Exit (direction gate): H1-H3 checked (PROPOSAL-v2 §4). Go, adjust, or fall back to the
   negative-result paper. Outcome recorded in REPORT and an ADR if the design changes.
 
 ## P4' Scale-up (due 2026-10-31)
-- About 12 reviewed tasks (9 more reviews needed): key conditions and the list rescue.
+- About 12 reviewed tasks (9 more reviews needed): the four compressed conditions.
 - Second model on the critical conditions for 4 tasks.
 - Exit: all runs scored; per-rule location table; ledger under cap.
 

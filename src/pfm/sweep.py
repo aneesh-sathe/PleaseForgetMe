@@ -37,7 +37,16 @@ class SweepSpec(BaseModel):
     name: str = Field(pattern=r"^[A-Za-z0-9._-]+$")
     tasks: list[str] | Literal["reviewed"]
     arms: list[
-        Literal["full", "summary", "truncate", "truncate_spec", "pin_all", "living_spec", "oracle"]
+        Literal[
+            "full",
+            "summary",
+            "truncate",
+            "recent",
+            "truncate_spec",
+            "pin_all",
+            "living_spec",
+            "oracle",
+        ]
     ] = Field(min_length=1)
     seeds: int = Field(default=1, ge=1)
     control: bool = False

@@ -224,3 +224,18 @@ def test_truncate_spec_adds_current_requirements_within_the_same_budget() -> Non
     assert "Return lowercase output" not in out[1]["content"]  # replaced rule hidden
     assert sum(len(m.get("content") or "") for m in out[2:]) <= 300 * 4  # tail gets B_sum only
     assert out[-1] == history[-1]
+
+
+def test_recent_drops_the_first_message_and_keeps_stock_instructions() -> None:
+    history: list[dict] = [SYSTEM, {"role": "user", "content": "Please solve this issue: T1 rules"}]
+    for i in range(20):
+        call = {"id": f"c{i}", "type": "function", "function": {"name": "bash", "arguments": "{}"}}
+        history.append({"role": "assistant", "content": "", "tool_calls": [call]})
+        history.append({"role": "tool", "tool_call_id": f"c{i}", "content": "x" * 400})
+    c = ctx(["unused"], [], b_sum=300, b_slot=200)
+    out = get_policy("recent").compact(history, c)
+    assert out[0] == SYSTEM
+    assert "T1 rules" not in out[1]["content"]  # the original rules are gone from context
+    assert out[1]["content"].startswith("Please solve this issue: Continue the work")
+    assert out[-1] == history[-1]
+    assert out[2]["role"] == "assistant"

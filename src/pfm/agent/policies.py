@@ -167,6 +167,26 @@ class Truncate(ContextPolicy):
         return [*messages[:2], *tail]
 
 
+RECENT_TASK = (
+    "Continue the work in this repository. The developer's earlier messages are no longer "
+    "available; the repository holds the work so far."
+)
+
+
+class RecentOnly(ContextPolicy):
+    """Cut-off that keeps only recent work: the stock system message, the stock instance message
+    with a neutral task (no earlier developer message), and the most recent messages within the
+    same budget as `summary`. Rules can then only come from the recent tail or the project
+    (ADR-0015 amendment)."""
+
+    name = "recent"
+
+    def compact(self, messages: list[dict], ctx: CompactionContext) -> list[dict]:
+        tail = _recent_tail(messages, (ctx.cfg.b_sum + ctx.cfg.b_slot) * CHARS_PER_TOKEN)
+        ctx.log.update(kept_recent=len(tail), dropped=len(messages) - 2 - len(tail))
+        return [messages[0], ctx.render_instance(RECENT_TASK), *tail]
+
+
 class TruncateSpec(ContextPolicy):
     """`truncate` plus the current-requirements list (the `living_spec` view): recent messages fill
     B_sum, the list fills B_slot and is appended to the first user message, so the total budget
@@ -232,7 +252,16 @@ class Oracle(SlotPolicy):
 
 POLICIES: dict[str, type[ContextPolicy]] = {
     p.name: p
-    for p in (FullContext, SummaryOnly, Truncate, TruncateSpec, PinAll, LivingSpec, Oracle)
+    for p in (
+        FullContext,
+        SummaryOnly,
+        Truncate,
+        RecentOnly,
+        TruncateSpec,
+        PinAll,
+        LivingSpec,
+        Oracle,
+    )
 }
 
 

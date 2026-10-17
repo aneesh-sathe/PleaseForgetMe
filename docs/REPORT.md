@@ -192,3 +192,13 @@ tests check which version of each requirement the final code follows.
 - The agent tried to search the web for the code it was asked to write. The tasks' reference
   solutions are public, so a successful search would let it skip remembering. The agent's
   container now has no internet while it works.
+
+### 2026-10-17: The study changes direction
+- With summary-based compression the agent almost never lost or misapplied a requirement, so the
+  original comparison would have shown nothing. We looked for why, and for when it does fail.
+- It fails when the compressed context keeps the developer's first message but drops later changes of
+  plan, a common cheap design. The agent then follows the original, outdated rules, even though its
+  own code and tests already reflect the new ones. When the context held only the current rule, the
+  agent made no errors (0 of 49); when it held only the outdated rule, it erred 9 times out of 12.
+- The study now compares compression designs on this axis and tests whether a list of current
+  requirements fixes it. A workshop paper is planned for mid-November. Details: `docs/PROPOSAL-v2.md`.

@@ -1,7 +1,7 @@
-# 0015 Pivot: where coding agents keep their instructions
+# 0015 Pivot: compression design, stale instructions, and the project as memory
 
-Status: accepted (2026-10-17). Supersedes the research questions in SPEC §1 for the paper; the
-harness, tasks and scoring stay. Details and timeline: `docs/PROPOSAL-v2.md`.
+Status: accepted (2026-10-17), amended the same day (see Amendment). Supersedes the research
+questions in SPEC §1 for the paper; the harness, tasks and scoring stay. Details and timeline: `docs/PROPOSAL-v2.md`.
 
 ## Context
 The pilot and three pressure tests (19 runs, 3 tasks, DeepSeek-V4.1-Flash) found almost no
@@ -36,3 +36,18 @@ The `truncate` policy, workspace snapshots and the `scrub_workspace` interventio
 become core conditions. Task authoring beyond the 16 validated tasks is deprioritized; about 12
 reviewed tasks suffice. If cleaning does not produce errors, the fallback is a negative-result paper
 on the same data.
+
+## Amendment (2026-10-17): the context decides, not the project
+The first causal test did not support "the project is the memory". Removing the agent's own tests
+and notes did not change outcomes. Per-rule labels on 8 runs (97 events) showed the project recorded
+the current rule almost every time, yet errors tracked what the compressed context said: 0/49 when it
+held only the current version, 15/36 with both, 9/12 with only the outdated one. The cut-off keeps
+the developer's first message, which states the original rules, so the agent followed outdated rules
+in its context over the up-to-date project.
+
+The paper's question becomes: how do common compression designs (LLM summary; keep the first message
+plus recent work; keep only recent work) affect forgetting versus stale adherence, and which wins when
+context and project disagree? Conditions: full, summary, keep-first cut-off (`truncate`), recent-only
+cut-off (`recent`), keep-first plus the current-requirements list (`truncate_spec`). Project cleaning
+stays available but is no longer a main condition. These findings are exploratory; PROPOSAL-v2 §4
+states them as hypotheses for new runs.

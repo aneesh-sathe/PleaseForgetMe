@@ -1,0 +1,12 @@
+# Completes the cut-off comparison of the kill-test slice (2026-10-17): cut-off with the project
+# intact on the two tasks that lacked it (sqlite has it in runs/sweeps/pressure-unannounced).
+name: pivot-intact-cutoff
+tasks:
+  - deepswe_tomlkit-toml-table-converters
+  - deepswe_httpx-streaming-json-iteration
+arms: [truncate]
+parallel: 2
+budget_usd: 1.15
+est_cost_per_trial_usd: 0.5
+run_config:
+  budget_per_run_usd: 0.6

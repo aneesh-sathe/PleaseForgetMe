@@ -19,5 +19,5 @@ One file per decision: Context, Decision, Alternatives, Consequences. Status is 
 | 0012 | Alt patches: probes detect their events; core tests rule-neutral | accepted |
 | 0013 | No-revision control replaces the between-turn manipulation check | accepted |
 | 0014 | Extractor accuracy via a judge mapping to gold | accepted |
-| 0015 | Pivot: where coding agents keep their instructions | accepted |
+| 0015 | Pivot: compression design, stale instructions, and the project as memory | accepted (amended) |
 | 0016 | No internet for the agent; the verifier keeps its network | accepted |
