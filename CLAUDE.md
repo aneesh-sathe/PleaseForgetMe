@@ -3,9 +3,10 @@
 COMPSCI 621, Fall 2026. Team: Aneesh Sathe (@aneesh-sathe: harness, arms), Akarsh Gupta
 (@Akarsh-dundun: task scripting, gold labels, eval).
 
-**Question:** under a fixed context budget, how do context-management policies trade off
-*active-requirement forgetting* against *stale-requirement adherence* in coding agents, and does
-harness-resolved requirement state reduce both? We run a custom agent on SWE-Interact tasks with
+**Question (revised, ADR-0015):** when a coding agent's conversation is compressed, does it keep
+developer requirements (stable, revised, withdrawn) in the compressed context or in the project
+(code, its own tests and notes), and when does that fail? Originally: how compaction trades off
+*active-requirement forgetting* against *stale-requirement adherence*. We run a custom agent on SWE-Interact tasks with
 scripted requirement revisions under five arms: `full`, `summary`, `pin_all`, `living_spec`, `oracle`.
 
 This file is the shared brain for humans and coding agents (`AGENTS.md` is a symlink to it).
@@ -48,11 +49,12 @@ uv run pfm sweep sweeps/pilot.yaml --dry-run            # plan + projected cost;
 ```
 
 ## Status (update when a phase gate passes)
-P1 and P2 harness done: all five arms, extractor + accuracy report, emergency compaction, no-revision
-control (ADR-0013), agent network isolation (ADR-0016), `pfm sweep`, metrics. 16 tasks validate on
-main (12 DeepSWE, 4 SWE-bench Pro); the 3 pilot tasks are reviewed. Paid smoke run done on a test
-provider (#13: works; cost needs cache-hit pricing). Next: pilot (#14, `sweeps/pilot.yaml`) once
-the paid provider is funded; more Pro tasks (#26-#29); reviews of the other 13 tasks.
+Pivot (ADR-0015, `docs/PROPOSAL-v2.md`): the pilot found almost no requirement errors after
+compression because agents keep rules in summaries and in the project (code, their own tests). The
+study now asks where coding agents keep their instructions: compression (summary, cut-off) x project
+(intact, cleaned of the agent's own tests and notes), plus a current-requirements list. Harness for
+it is built (`truncate`, `truncate_spec`, `scrub_workspace`, snapshots, `pfm.locate`). Next: core
+experiment and the direction gate (2026-10-21), then scale-up and the workshop paper.
 
 ## Stack (pinned in `pyproject.toml` / `uv.lock`)
 Python 3.13 · Harbor 0.24.0 (task runner, Docker env, verifier) · **mini-swe-agent 2.4.6 (stock

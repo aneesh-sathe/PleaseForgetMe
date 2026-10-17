@@ -3,17 +3,41 @@
 Phases map 1:1 to GitHub milestones. Each phase lists exit criteria; an issue is "done" only when its
 acceptance criteria are met and CI is green. Dates are deadlines, not start dates.
 
+**Revised 2026-10-17 (ADR-0015): the study pivots to "where coding agents keep their instructions".
+Phases P0-P2 are done; P3-P5 below replace the original authoring, sweep and analysis phases. Full
+proposal and timeline: `docs/PROPOSAL-v2.md`.**
+
 | Phase | Milestone | Due | Owner |
 |---|---|---|---|
-| P0 | Scaffold | 2026-10-09 | Aneesh |
-| P1 | Pilot infra + week-2 gate | 2026-10-21 | Aneesh (infra), Akarsh (pilot tasks) |
-| P2 | All arms + extractor | 2026-10-30 | Aneesh |
-| P3 | Task authoring (24) | 2026-11-06 | Akarsh |
-| P4 | Main sweep | 2026-11-20 | Both |
-| P5 | Analysis + report | 2026-12-04 | Both |
+| P0 | Scaffold | 2026-10-09 (done) | Aneesh |
+| P1 | Pilot infra + pilot | 2026-10-21 (done 2026-10-16) | Aneesh (infra), Akarsh (pilot tasks) |
+| P2 | All arms + extractor | 2026-10-30 (done 2026-10-16) | Aneesh |
+| P3' | Core pivot experiment + direction gate | 2026-10-21 | Aneesh |
+| P4' | Scale-up: about 12 tasks, list rescue, second model | 2026-10-31 | Both (Akarsh: task reviews) |
+| P5' | Analysis, workshop paper, course report | 2026-11-13 / 2026-12-04 | Both |
 
 Course checkpoints: **mid check-in first week of November (target 2026-11-04)**, **final due first week
-of December (target 2026-12-04)**.
+of December (target 2026-12-04)**. Workshop target: AGENT@ICSE 2027 (2026-11-13, archival) or AAAI-27
+Agentic SE (2026-11-20, likely non-archival).
+
+## P3' Core pivot experiment (due 2026-10-21)
+- Kill-test slice (cleaned project, 3 tasks); then 3 tasks × 6 conditions × 2 runs: full; summary and
+  cut-off, each with the project intact and cleaned; cut-off cleaned plus the current-requirements list.
+- Per-rule detector: current version in the compressed context, in the project (`pfm.locate`).
+- Exit (direction gate): H1-H3 checked (PROPOSAL-v2 §4). Go, adjust, or fall back to the
+  negative-result paper. Outcome recorded in REPORT and an ADR if the design changes.
+
+## P4' Scale-up (due 2026-10-31)
+- About 12 reviewed tasks (9 more reviews needed): key conditions and the list rescue.
+- Second model on the critical conditions for 4 tasks.
+- Exit: all runs scored; per-rule location table; ledger under cap.
+
+## P5' Analysis and writing (due 2026-11-13 for the workshop, 2026-12-04 for the course)
+- Figures, confidence intervals, the in-context × in-project table; 5-page workshop paper; course
+  final report as the extended paper. Re-search arXiv for related work the week before submission.
+
+---
+Original phases, for the record:
 
 ## P0 Scaffold (due 2026-10-09)
 - Repo, tooling (uv, ruff, pyright, pytest, pre-commit, CI), shared `CLAUDE.md`, SPEC, PLAN, ADRs,

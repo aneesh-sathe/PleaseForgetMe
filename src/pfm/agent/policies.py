@@ -139,6 +139,21 @@ class SummaryOnly(ContextPolicy):
         return [messages[0], ctx.render_instance(compacted_task(summary))]
 
 
+def _recent_tail(messages: list[dict], budget_chars: int) -> list[dict]:
+    """The most recent messages (after the first two) that fit `budget_chars`, never starting with
+    a tool result whose call was dropped."""
+    start, size = len(messages), 0
+    for i in range(len(messages) - 1, 1, -1):
+        m = messages[i]
+        n = len(json.dumps(m.get("content") or "")) + len(json.dumps(m.get("tool_calls") or ""))
+        if size + n > budget_chars:
+            break
+        size, start = size + n, i
+    while start < len(messages) and messages[start].get("role") == "tool":
+        start += 1
+    return messages[start:]
+
+
 class Truncate(ContextPolicy):
     """Crude recency-based context management, as many agents do: keep the stock system message
     and the first user message (T1), then the most recent messages that fit the same budget as
@@ -147,19 +162,35 @@ class Truncate(ContextPolicy):
     name = "truncate"
 
     def compact(self, messages: list[dict], ctx: CompactionContext) -> list[dict]:
-        budget = (ctx.cfg.b_sum + ctx.cfg.b_slot) * CHARS_PER_TOKEN
-        start, size = len(messages), 0
-        for i in range(len(messages) - 1, 1, -1):
-            m = messages[i]
-            n = len(json.dumps(m.get("content") or "")) + len(json.dumps(m.get("tool_calls") or ""))
-            if size + n > budget:
-                break
-            size, start = size + n, i
-        while start < len(messages) and messages[start].get("role") == "tool":
-            start += 1  # never keep a tool result whose call was dropped
-        tail = messages[start:]
+        tail = _recent_tail(messages, (ctx.cfg.b_sum + ctx.cfg.b_slot) * CHARS_PER_TOKEN)
         ctx.log.update(kept_recent=len(tail), dropped=len(messages) - 2 - len(tail))
         return [*messages[:2], *tail]
+
+
+class TruncateSpec(ContextPolicy):
+    """`truncate` plus the current-requirements list (the `living_spec` view): recent messages fill
+    B_sum, the list fills B_slot and is appended to the first user message, so the total budget
+    equals every other compacting arm (ADR-0015 rescue condition)."""
+
+    name = "truncate_spec"
+
+    def compact(self, messages: list[dict], ctx: CompactionContext) -> list[dict]:
+        if ctx.requirements is None:
+            raise ValueError("arm 'truncate_spec' needs a requirement source")
+        tail = _recent_tail(messages, ctx.cfg.b_sum * CHARS_PER_TOKEN)
+        entries = ctx.requirements("active")
+        slot = render_slot(entries, ctx.cfg.b_slot)
+        first = {
+            **messages[1],
+            "content": f"{messages[1]['content']}\n\n<requirements>\n{slot}\n</requirements>",
+        }
+        ctx.log.update(
+            kept_recent=len(tail),
+            dropped=len(messages) - 2 - len(tail),
+            slot=slot,
+            slot_entries=len(entries),
+        )
+        return [messages[0], first, *tail]
 
 
 class SlotPolicy(ContextPolicy):
@@ -200,7 +231,8 @@ class Oracle(SlotPolicy):
 
 
 POLICIES: dict[str, type[ContextPolicy]] = {
-    p.name: p for p in (FullContext, SummaryOnly, Truncate, PinAll, LivingSpec, Oracle)
+    p.name: p
+    for p in (FullContext, SummaryOnly, Truncate, TruncateSpec, PinAll, LivingSpec, Oracle)
 }
 
 

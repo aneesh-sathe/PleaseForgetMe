@@ -207,3 +207,20 @@ def test_truncate_keeps_first_message_and_recent_tail_only() -> None:
     assert out[-1] == history[-1]
     assert sum(len(m.get("content") or "") for m in out[2:]) <= 2000
     assert c.log["dropped"] > 0
+
+
+def test_truncate_spec_adds_current_requirements_within_the_same_budget() -> None:
+    history: list[dict] = [SYSTEM, {"role": "user", "content": "T1: rules"}]
+    for i in range(20):
+        call = {"id": f"c{i}", "type": "function", "function": {"name": "bash", "arguments": "{}"}}
+        history.append({"role": "assistant", "content": "", "tool_calls": [call]})
+        history.append({"role": "tool", "tool_call_id": f"c{i}", "content": "x" * 400})
+    views: list[str] = []
+    c = slot_ctx(views, b_sum=300, b_slot=200)
+    out = get_policy("truncate_spec").compact(history, c)
+    assert views == ["active"]
+    assert out[1]["content"].startswith("T1: rules\n\n<requirements>\n")
+    assert "- [R4] (stated in T4) Preserve the input's case. [replaces R2]" in out[1]["content"]
+    assert "Return lowercase output" not in out[1]["content"]  # replaced rule hidden
+    assert sum(len(m.get("content") or "") for m in out[2:]) <= 300 * 4  # tail gets B_sum only
+    assert out[-1] == history[-1]
