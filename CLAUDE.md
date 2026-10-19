@@ -54,7 +54,7 @@ a cut-off that keeps the developer's first message makes the agent follow outdat
 its own project holds the current ones (context decides: 0/49 errors when the context held only the
 current rule, 9/12 when only the outdated one). Next experiment: `sweeps/pivot-core.yaml` (full,
 summary, keep-first cut-off, recent-only cut-off, keep-first + requirements list), then scale-up and
-the workshop paper. Needs OpenRouter credit (about $40).
+the workshop paper. About $26 of OpenRouter credit on hand (2026-10-19); about $15 more needed.
 
 ## Stack (pinned in `pyproject.toml` / `uv.lock`)
 Python 3.13 · Harbor 0.24.0 (task runner, Docker env, verifier) · **mini-swe-agent 2.4.6 (stock
