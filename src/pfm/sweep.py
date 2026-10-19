@@ -7,8 +7,12 @@ record, so a completed (paid) trial never runs twice. Only infrastructure errors
 Budget: before each launch the sweep checks its own recorded spend plus an estimate for trials in
 flight against `budget_usd`, and stops launching when the global ledger reaches the global cap
 (each run's BudgetGuard also enforces both caps on every call).
+
+Time: `launch_until` (a UTC deadline) stops new launches so paid runs stay inside DeepSeek's
+off-peak window; trials in flight finish, and the next run resumes the rest.
 """
 
+import datetime as dt
 import json
 import subprocess
 import threading
@@ -212,9 +216,11 @@ def run_sweep(
     run_trial: RunTrial,
     sweep_dir: Path,
     log: Callable[[str], None] = print,
+    launch_until: dt.datetime | None = None,
+    now: Callable[[], dt.datetime] = lambda: dt.datetime.now(dt.UTC),
 ) -> str:
     """Run every trial not yet done, `spec.parallel` at a time. Returns why it stopped:
-    `done`, `sweep_budget`, or `global_cap`."""
+    `done`, `sweep_budget`, `global_cap`, or `window` (`launch_until` passed)."""
     queue = [t for t in trials if not state.done(t)]
     in_flight: dict[Future[TrialResult], Trial] = {}
     stop = "done"
@@ -223,7 +229,9 @@ def run_sweep(
             while queue and len(in_flight) < spec.parallel and stop == "done":
                 per_trial = state.mean_cost() or spec.est_cost_per_trial_usd
                 committed = state.spent() + per_trial * (len(in_flight) + 1)
-                if committed > spec.budget_usd:
+                if launch_until is not None and now() >= launch_until:
+                    stop = "window"
+                elif committed > spec.budget_usd:
                     stop = "sweep_budget"
                 elif global_spent(cfg) >= cfg.budget_total_usd:
                     stop = "global_cap"
@@ -245,6 +253,13 @@ def run_sweep(
                 state.record(result)
                 log(f"done  {trial.key}: {result.status} ${result.cost_usd:.4f}")
     return stop
+
+
+def next_utc(hhmm: str, now: dt.datetime) -> dt.datetime:
+    """The next time the UTC clock reads `hhmm` ("HH:MM") after `now`."""
+    hour, minute = (int(x) for x in hhmm.split(":"))
+    at = now.astimezone(dt.UTC).replace(hour=hour, minute=minute, second=0, microsecond=0)
+    return at if at > now else at + dt.timedelta(days=1)
 
 
 def read_trial(jobs: Path, key: str) -> TrialResult:

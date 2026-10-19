@@ -1,3 +1,4 @@
+import datetime as dt
 import json
 import shutil
 import threading
@@ -12,6 +13,7 @@ from pfm.sweep import (
     SweepState,
     Trial,
     TrialResult,
+    next_utc,
     plan,
     project,
     read_trial,
@@ -228,3 +230,35 @@ def test_run_config_reaches_every_trial(tmp_path: Path, monkeypatch: pytest.Monk
     run(Trial("a", "full", 0), tmp_path / "jobs")
     args = [seen[0][i + 1] for i, a in enumerate(seen[0]) if a == "--ak"]
     assert f"config={config.resolve()}" in args
+
+
+def test_launch_deadline_stops_new_trials_but_records_in_flight(
+    tmp_path: Path, cfg: RunConfig
+) -> None:
+    s = spec(parallel=2, arms=["full"])
+    trials = plan(s, ["a", "b", "c", "d"])
+    runner = FakeRunner()
+    start = dt.datetime(2026, 10, 19, 23, 0, tzinfo=dt.UTC)
+    clock = iter([start, start, start + dt.timedelta(hours=1)])
+    state = SweepState(tmp_path / "sweep" / STATE_FILE)
+    stop = run_sweep(
+        s,
+        trials,
+        state,
+        cfg,
+        runner,
+        tmp_path / "sweep",
+        lambda _m: None,
+        launch_until=start + dt.timedelta(minutes=30),
+        now=lambda: next(clock),
+    )
+    assert stop == "window"
+    assert len(runner.calls) == 2  # launched before the deadline, then nothing new
+    assert len(state.results) == 2  # both in-flight trials still recorded
+
+
+def test_next_utc_rolls_over_midnight() -> None:
+    evening = dt.datetime(2026, 10, 19, 16, 30, tzinfo=dt.UTC)
+    assert next_utc("23:30", evening) == dt.datetime(2026, 10, 19, 23, 30, tzinfo=dt.UTC)
+    assert next_utc("00:00", evening) == dt.datetime(2026, 10, 20, 0, 0, tzinfo=dt.UTC)
+    assert next_utc("16:30", evening) == dt.datetime(2026, 10, 20, 16, 30, tzinfo=dt.UTC)

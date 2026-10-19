@@ -1,5 +1,6 @@
 """`pfm` command-line interface (SPEC §4.1). Paths default to the repo layout in CLAUDE.md."""
 
+import datetime as dt
 import subprocess
 import sys
 from pathlib import Path
@@ -168,6 +169,13 @@ def sweep(
     tasks_dir: Annotated[Path, typer.Option()] = TASKS_DIR,
     upstream: Annotated[Path, typer.Option()] = UPSTREAM_DIR,
     validation: Annotated[Path, typer.Option()] = VALIDATION_DIR,
+    launch_until: Annotated[
+        str | None,
+        typer.Option(
+            help="UTC HH:MM after which no new trial starts (e.g. 23:30 to stay in DeepSeek's "
+            "16:30-00:30 off-peak window); rerun the same command to resume"
+        ),
+    ] = None,
 ) -> None:
     """Run a sweep spec (tasks x arms x seeds, plus controls) with resume and budget (SPEC §9)."""
     from pfm.convert import convert_task
@@ -179,6 +187,7 @@ def sweep(
         SweepSpec,
         SweepState,
         harbor_runner,
+        next_utc,
         plan,
         project,
         resolve_tasks,
@@ -219,7 +228,11 @@ def sweep(
         config_path.parent.mkdir(parents=True, exist_ok=True)
         config_path.write_text(yaml.safe_dump(spec.run_config))
     runner = harbor_runner(spec, task_paths, tasks_dir, Path(".env"), config_path)
-    stop = run_sweep(spec, trials, state, cfg, runner, sweep_dir, typer.echo)
+    deadline = None
+    if launch_until:
+        deadline = next_utc(launch_until, dt.datetime.now(dt.UTC))
+        typer.echo(f"no new trials after {deadline:%Y-%m-%d %H:%M} UTC")
+    stop = run_sweep(spec, trials, state, cfg, runner, sweep_dir, typer.echo, deadline)
     typer.echo(f"stopped: {stop}")
 
     events = []
