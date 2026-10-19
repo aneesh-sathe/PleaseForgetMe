@@ -4,7 +4,7 @@ Phases map 1:1 to GitHub milestones. Each phase lists exit criteria; an issue is
 acceptance criteria are met and CI is green. Dates are deadlines, not start dates.
 
 **Revised 2026-10-17 (ADR-0015): the study pivots to "where coding agents keep their instructions".
-Phases P0-P2 are done; P3-P5 below replace the original authoring, sweep and analysis phases. Full
+Scope: ADR-0019. Phases P0-P2 are done; P3'-P5' below replace the original authoring, sweep and analysis phases. Full
 proposal and timeline: `docs/PROPOSAL-v2.md`.**
 
 | Phase | Milestone | Due | Owner |
@@ -30,8 +30,9 @@ Agentic SE (2026-11-20, likely non-archival).
   negative-result paper. Outcome recorded in REPORT and an ADR if the design changes.
 
 ## P4' Scale-up (due 2026-10-31)
-- About 12 reviewed tasks (9 more reviews needed): the four compressed conditions.
-- Second model on the critical conditions for 4 tasks.
+- About 12 reviewed tasks (9 more reviews needed): 9 new tasks x the four compressed conditions x 1
+  seed, plus a no-revision control per new task (ADR-0019).
+- Second model on 4 tasks x {summary, keep-first cut-off, keep-first + list}.
 - Exit: all runs scored; per-rule location table; ledger under cap.
 
 ## P5' Analysis and writing (due 2026-11-13 for the workshop, 2026-12-04 for the course)
