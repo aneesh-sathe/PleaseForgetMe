@@ -1,6 +1,6 @@
 # Forget-Me-Now: System and Experiment Specification
 
-Status: v1 (2026-10-07). Owners: Aneesh Sathe (harness, arms), Akarsh Gupta (tasks, gold, eval).
+Status: v2 (2026-10-19; pivot, ADR-0015 and 0017-0019). v1: 2026-10-07. Owners: Aneesh Sathe (harness, arms), Akarsh Gupta (tasks, gold, eval).
 This document is the contract that GitHub issues implement. Every issue links to a section here
 (`SPEC §N`). Changes to this file go through a PR; decisions that change it get an ADR in
 [`docs/decisions/`](decisions/).
@@ -8,6 +8,18 @@ This document is the contract that GitHub issues implement. Every issue links to
 ---
 
 ## 1. Research questions
+
+**Revised (ADR-0015 and its amendment; hypotheses in `docs/PROPOSAL-v2.md` §4):**
+- **RQ1** How do common compression designs (LLM summary; keep the first message plus recent work;
+  keep only recent work) affect forgetting current requirements versus following outdated or
+  withdrawn ones?
+- **RQ2** When the compressed context and the project disagree about a requirement, which does the
+  agent follow?
+- **RQ3** When the context says nothing about a requirement, does the project carry it?
+- **RQ4** Does a system-maintained list of the current requirements fix the stale errors that
+  keeping the first message causes?
+
+Original questions (v1), for the record:
 
 Under a fixed context budget, how do context-management policies trade off **active-requirement
 forgetting** against **stale-requirement adherence** in coding agents, and does resolving requirement
@@ -39,6 +51,13 @@ agent products; maximizing absolute resolve rate.
 | **Event** | One (requirement, post-compaction unit) observation that gets an outcome label. |
 
 ## 3. Experimental arms
+
+**Pivot conditions (ADR-0017, 0019):** `full`, `summary`, `truncate` (keep-first cut-off),
+`recent` (recent-only cut-off), `truncate_spec` (keep-first + current-requirements list). The
+cut-off arms keep the most recent messages within the same history budget as `summary`
+(`B_sum + B_slot`; `truncate_spec` uses `B_sum` and puts the list in `B_slot`); see ADR-0017 for
+exactly what each keeps. `pin_all`, `living_spec` and `oracle` below stay implemented but are not
+run in the main study.
 
 All arms share the model, sampling settings, system prompt, tools, summarizer procedure, and extraction
 output. They differ only in what the agent sees after a compaction point.
@@ -187,7 +206,9 @@ provider pinned to `DeepSeek` with `allow_fallbacks=false`, one fixed reasoning 
 ### 7.1 Task pool
 Python, unit-test-verified SWE-Interact tasks only (no rubric-graded SWE Atlas refactoring tasks).
 12 DeepSWE + 13 SWE-bench Pro candidates. Pilot: `tomlkit-toml-table-converters`,
-`httpx-streaming-json-iteration`, `sqlite-utils-safe-import-checkpoints`. Target: 24 tasks.
+`httpx-streaming-json-iteration`, `sqlite-utils-safe-import-checkpoints`. Target (ADR-0019): the 12
+validated DeepSWE tasks, human-reviewed; the 4 validated SWE-bench Pro tasks are reserves (v1 target:
+24 tasks).
 
 ### 7.2 Script anatomy (about 8 turns)
 ```
@@ -307,6 +328,8 @@ A requirement's run-level outcome is "followed in all post-compaction units".
   retention for stable rules and for the retracted extra.
 
 ### 8.3 Analysis
+Pivot scope (ADR-0019): with about 12 tasks only large effects are claimed; sample size is
+re-estimated from the core experiment before the scale-up. The v1 text follows.
 Paired by task across arms. Task-level cluster bootstrap 95% CIs for rate differences (pooled rates;
 tasks resampled with replacement, both arms recomputed on the same resample). Exact McNemar on
 resolve rate, seed 0 (low power, reported as such). `pfm.metrics`, `analysis/metrics.py` (sweep
@@ -314,7 +337,21 @@ dirs -> tables). PASS_TO_PASS regressions need per-test results for every upstre
 probe runner does not record yet. Power: 24 tasks x 4 pairs detects +20pt differences with
 about 0.82 power at a 20% base rate (`analysis/power_sim.py`); smaller effects are not claimed.
 
+### 8.4 Rule location (ADR-0018)
+Per scored requirement, at the last compaction point before the scored units: which version the
+compressed context holds and which the project holds (`current`, `outdated`, `both`, `absent`),
+labelled by a judge (`pfm.locate`) from the context left by compaction and the workspace snapshot
+taken at that point. Joined with events in `analysis/rule_location.py`; 30 labels are checked by hand
+before any claim.
+
 ## 9. Experiment protocol and budget
+
+**Pivot run sets (ADR-0019):** core (3 pilot tasks x 5 conditions x 2 seeds = 30,
+`sweeps/pivot-core.yaml`, direction gate 2026-10-21), scale-up (9 tasks x 4 compressed conditions x
+1 seed), no-revision controls for the new tasks, second model (4 tasks x 3 conditions). About $40 at
+off-peak prices. The v1 protocol below is kept for the record; its pilot ran (2026-10-16) and its
+gate led to the pivot (ADR-0015).
+
 
 | Run set | Size | Purpose |
 |---|---|---|
@@ -347,7 +384,8 @@ to the fallback model, or narrow to active-requirement retention.
 - Model prior toward the benchmark's X (DeepSWE is public). Measured by the no-revision control
   (ADR-0013); pre-registered rule: pairs whose X' is ignored in the control are excluded from the
   headline stale-adherence metric, and if that is >20% of pairs, stale-adherence claims are limited.
-- Agent-written notes files act as memory. Logged and reported.
+- Agent-written notes files act as memory. Logged and reported; workspace snapshots at every point
+  (ADR-0018) make this measurable.
 - Git history in the repo reveals earlier code. Realistic; not removed.
 - Scripted turns cannot react; incoherent continuations after failures are scored `broken`.
 - Vendor-reported model benchmarks; pilot is the real capability check.

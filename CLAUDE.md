@@ -6,8 +6,10 @@ COMPSCI 621, Fall 2026. Team: Aneesh Sathe (@aneesh-sathe: harness, arms), Akars
 **Question (revised, ADR-0015):** how do common context-compression designs affect forgetting current
 requirements versus following outdated or withdrawn ones, and which wins when the compressed context
 and the project (code, the agent's own tests) disagree? Originally: how compaction trades off
-*active-requirement forgetting* against *stale-requirement adherence*. We run a custom agent on SWE-Interact tasks with
-scripted requirement revisions under five arms: `full`, `summary`, `pin_all`, `living_spec`, `oracle`.
+*active-requirement forgetting* against *stale-requirement adherence*. We run stock mini-swe-agent on SWE-Interact tasks with
+scripted requirement revisions under five conditions (ADR-0017, 0019): `full`, `summary`, `truncate`
+(keep-first cut-off), `recent` (recent-only cut-off), `truncate_spec` (keep-first + requirements list).
+The original arms `pin_all`, `living_spec`, `oracle` stay implemented but are not run.
 
 This file is the shared brain for humans and coding agents (`AGENTS.md` is a symlink to it).
 Keep it short, true, and current. The details live in:
@@ -109,7 +111,10 @@ docs/           SPEC.md PLAN.md decisions/
 - Probes per requirement and unit, validated against `gold.patch` and `xprime.patch`; core-test
   failures score `broken` (ADR-0008).
 - Python, unit-test-verified tasks only; pilot = tomlkit, httpx-json, sqlite-utils (ADR-0003).
-- 24 tasks x 4 revision pairs; claims limited to effects of 20 points or more (SPEC §8.3).
+- Pivot scope (ADR-0019): about 12 reviewed DeepSWE tasks; core 3 tasks x 5 conditions x 2 seeds,
+  scale-up 9 tasks x 4 compressed conditions x 1 seed, controls, second model on 4 tasks.
+- Cut-off conditions keep recent messages within the summary's budget (ADR-0017). Rule location =
+  workspace snapshot + judge labels, hand-checked before claims (ADR-0018).
 - Local Docker on Apple Silicon is the only compute (ADR-0010).
 
 ## Pitfalls

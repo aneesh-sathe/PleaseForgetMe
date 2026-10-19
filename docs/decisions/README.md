@@ -21,3 +21,6 @@ One file per decision: Context, Decision, Alternatives, Consequences. Status is 
 | 0014 | Extractor accuracy via a judge mapping to gold | accepted |
 | 0015 | Pivot: compression design, stale instructions, and the project as memory | accepted (amended) |
 | 0016 | No internet for the agent; the verifier keeps its network | accepted |
+| 0017 | Cut-off conditions: keep-first, recent-only, keep-first + list | accepted |
+| 0018 | Rule location: workspace snapshots and a judge, checked by hand | accepted |
+| 0019 | Scope after the pivot: tasks, conditions, run sets, budget | accepted |
