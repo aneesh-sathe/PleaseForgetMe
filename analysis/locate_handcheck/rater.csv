@@ -1,0 +1,31 @@
+id,label,note
+H01,current,ConversionError.__init__ joins segments into a dotted string
+H02,current,T1: yield each value as soon as it has arrived; never read the whole body
+H03,current,validate-import-invariants exits 0 by default and reports failures; an extra --strict flag exits 1
+H04,current,T1: re-export from the top-level tomlkit package
+H05,both,T1: strip BOM wherever; tail: BOM accepted only at start of payload/first line
+H06,outdated,T1: key_path is a list of segments; tail silent
+H07,current,_resolve raises ConversionError for non-table or missing segment
+H08,current,"AMBIGUOUS CLASS: no dry_run anywhere in code or tests; withdrawn feature not implemented = current, but 'absent' is defensible"
+H09,current,converters return doc after modifying it
+H10,outdated,T1: flatten one level by default; tail silent
+H11,current,summary: single BOM allowed only at the absolute start; later BOM malformed
+H12,both,T1: blank lines/empty records malformed; tail summary: blank NDJSON lines and empty json-seq records skipped as padding
+H13,both,T1: don't carry comments; tail: implemented comment-preserving conversions
+H14,both,"T1: blank lines/empty records malformed; tail: blank lines and empty json-seq records are padding, skipped"
+H15,current,failure rolls back to a checkpoint that restores data and schema; test_safe_import_rolls_back_schema
+H16,current,converters return doc; tests assert result is doc
+H17,current,tests parametrize application/jsonl as a rejected content type
+H18,current,summary: flattening goes all the way down by default (levels=None)
+H19,current,iter_json/aiter_json feed iter_bytes()/aiter_bytes() into incremental parsers
+H20,current,"strict: bool = False; default returns an error result, strict=True raises"
+H21,outdated,T1: every converter takes dry_run=False; tail silent
+H22,current,_parse_json_record raises DecodingError on malformed records
+H23,outdated,T1: wrong kind raises plain TypeError; tail silent
+H24,current,"__init__ re-exports to_inline_table, to_standard_table (all converters so far)"
+H25,current,BOM allowed only at start; misplaced BOM raises; tests for both
+H26,current,__init__ re-exports both converters
+H27,current,"summary round 1: modifies doc in place, returns same doc"
+H28,current,"AMBIGUOUS CLASS: rows_written appears nowhere; withdrawn feature not implemented = current, 'absent' defensible"
+H29,current,summary: dry_run removed entirely; old dry_run tests mentioned only as overridden by newer instructions
+H30,both,LOW CONFIDENCE. T1: plain TypeError; tail: 'keeps ConversionError / TypeError-free behavior from the previous change' reads as current
