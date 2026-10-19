@@ -31,7 +31,7 @@ designs we compare and what we know about the mechanism.
 
 4. **The project helps when the context is silent, not when it contradicts.** Agents do write rules
    into code and their own tests and re-read them after compression; in one run a test file the agent
-   had written carried a revised rule through a cut-off. Removing those files did not change the error
+   had written carried a revised rule through a cut-off. Removing those files (from the keep-first runs, where the removal held; #105) did not change the error
    pattern above, because the agent defers to what its context says.
 
 These findings came from looking at data, so they are exploratory. The next experiment states them as
@@ -107,7 +107,7 @@ compressed conditions, and a second model on the critical conditions for 4 tasks
 | Summary at 500 tokens; summary with 3 extra compressions | 6 | same item only |
 | Keep-first cut-off, project intact | 3 | 18 of 24 rule-change events wrong |
 | Keep-first cut-off, own tests and notes removed | 3 | 8 of 25 wrong |
-| Summary, own tests and notes removed | 3 | 0 wrong |
+| Summary, own tests and notes removed | 3 | 0 wrong, but not a clean test: all three agents recovered their deleted tests from compiled Python files or `/tmp` (#105, fixed) |
 | Rule-location labels (8 runs with project snapshots) | 97 events | table in section 1 |
 
 Total spend: about $32 of the $150 cap, about $25 of it on test providers before the project's

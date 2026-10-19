@@ -51,3 +51,12 @@ context and project disagree? Conditions: full, summary, keep-first cut-off (`tr
 cut-off (`recent`), keep-first plus the current-requirements list (`truncate_spec`). Project cleaning
 stays available but is no longer a main condition. These findings are exploratory; PROPOSAL-v2 §4
 states them as hypotheses for new runs.
+
+**Correction (2026-10-19, #105).** The cleaning was leaky: it skipped git-ignored files and `/tmp`, and
+all three `summary` runs in the cleaned slice recovered their deleted tests by decompiling
+`__pycache__/*.pyc` (and, in one run, by re-reading tests kept in `/tmp`). The three keep-first runs
+did not, so "removing the agent's own tests did not change the keep-first pattern" stands; the
+summary + cleaned result (0 of 22 wrong) is not evidence about summary without the project. The
+cleaning now also removes compiled files, test-tool caches and the agent's `/tmp` files. Agents
+digging requirements out of bytecode after compression is itself evidence that they treat the
+project as memory.

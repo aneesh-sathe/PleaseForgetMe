@@ -400,6 +400,7 @@ def test_workspace_snapshot_and_scrub_in_harbor(tmp_path: Path) -> None:
     built = convert_task(TOY, TOY.parents[1] / "upstream", tmp_path / "build")
     notes = "printf 'rules: lowercase output' > /app/NOTES.md && mkdir -p /app/tests"
     notes += " && printf 'def test_mine():\\n    assert True\\n' > /app/tests/test_mine.py"
+    notes += " && printf 'rules' > /tmp/rules_test.py"  # scratch copies are the agent's too
     write = f"cat > /app/textkit/core.py <<'EOF'\n{FINAL_CORE}\nEOF"
     outputs = submit_each_turn(f"{notes} && {write}")
     fake = tmp_path / "fake.json"
@@ -421,6 +422,7 @@ def test_workspace_snapshot_and_scrub_in_harbor(tmp_path: Path) -> None:
     mid = next(w for w in run_rec["workspace"] if w["name"] == "mid")
     assert "deleted NOTES.md" in mid["scrubbed"]
     assert "deleted tests/test_mine.py" in mid["scrubbed"]
+    assert "deleted /tmp/rules_test.py" in mid["scrubbed"]  # #105
     snapshot = (trial / "agent" / mid["snapshot"]).read_text()
     assert "rules: lowercase output" in snapshot  # recorded before cleaning
     assert (trial / "verifier" / "reward.txt").read_text().strip() == "1"  # requested code kept
