@@ -8,7 +8,10 @@ At every scripted compaction point, before compacting:
 - `scrub` (only when `RunConfig.scrub_workspace`): remove what the agent wrote for itself rather
   than what it was asked to build: its new test files, notes and docs, and scratch scripts outside
   the project's packages; tracked test files it edited go back to the base commit. Source code
-  inside the project's packages stays. Whatever is removed is logged.
+  inside the project's packages stays. Compiled files and test-tool caches (`__pycache__`, `.pyc`,
+  `.pytest_cache`, ...) go too, and so does everything the agent created in the scratch dir
+  (`/tmp`): agents recover deleted tests by decompiling `.pyc` files and re-read tests kept in
+  `/tmp` (#105). Whatever is removed is logged.
 
 Both run inside the task container through Harbor, never through the agent's own command path.
 """
@@ -28,9 +31,26 @@ git -c core.quotepath=off ls-files --others --exclude-standard | while IFS= read
 done
 """
 
-SCRUB_SCRIPT = r"""
+SCRATCH_DIR = "/tmp"
+SCRATCH_LIST = f"ls -A {SCRATCH_DIR}"
+"""Run by the harness before the first turn; its output is the scratch baseline."""
+CACHE_DIRS = ("__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".hypothesis")
+
+
+def scrub_script(scratch_baseline: list[str] | None, scratch: str = SCRATCH_DIR) -> str:
+    """The cleaning script. `scratch_baseline` lists the scratch dir's entries before the run
+    started (kept); every other entry is the agent's and is deleted. Without a baseline the
+    scratch dir is left alone and that is logged."""
+    values = {"@BASELINE@": scratch_baseline, "@SCRATCH@": scratch, "@CACHES@": list(CACHE_DIRS)}
+    script = _SCRUB
+    for marker, value in values.items():
+        script = script.replace(marker, repr(value))  # Python literals, safe for any file name
+    return script
+
+
+_SCRUB = r"""
 python3 - <<'PFM_SCRUB'
-import os, re, subprocess
+import os, re, shutil, subprocess
 TEST = re.compile(r"(^|/)(tests?|testing)/|(^|/)test_[^/]*\.py$|_test\.py$|(^|/)conftest\.py$")
 NOTE = re.compile(r"\.(md|txt|rst)$", re.I)
 def git(*args):
@@ -50,6 +70,29 @@ for f in git("ls-files", "--others", "--exclude-standard"):
             done.append("deleted " + f)
         except OSError as e:
             done.append(f"failed {f}: {e}")
+caches, pyc = 0, 0
+for d, dirs, files in os.walk(".", topdown=True):
+    dirs[:] = [x for x in dirs if x != ".git"]
+    for x in [x for x in dirs if x in @CACHES@]:
+        shutil.rmtree(os.path.join(d, x), ignore_errors=True)
+        dirs.remove(x)
+        caches += 1
+    for x in files:
+        if x.endswith((".pyc", ".pyo")):
+            os.remove(os.path.join(d, x))
+            pyc += 1
+done.append(f"deleted {caches} cache dirs, {pyc} stray .pyc files")
+baseline, scratch = @BASELINE@, @SCRATCH@
+if baseline is None:
+    done.append("scratch not cleaned: no baseline")
+else:
+    for x in sorted(set(os.listdir(scratch)) - set(baseline)):
+        p = os.path.join(scratch, x)
+        try:
+            shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
+            done.append("deleted " + p)
+        except OSError as e:
+            done.append(f"failed {p}: {e}")
 print("\n".join(done))
 PFM_SCRUB
 """

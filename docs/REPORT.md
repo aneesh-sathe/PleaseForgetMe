@@ -202,3 +202,12 @@ tests check which version of each requirement the final code follows.
   agent made no errors (0 of 49); when it held only the outdated rule, it erred 9 times out of 12.
 - The study now compares compression designs on this axis and tests whether a list of current
   requirements fixes it. A workshop paper is planned for mid-November. Details: `docs/PROPOSAL-v2.md`.
+
+### 2026-10-19: The "delete the agent's tests" condition leaked
+- While checking the rule-location labels, we found that in all three summary runs where the agent's
+  own tests had been deleted, the agent got them back: Python keeps compiled copies of test files,
+  and the agent decompiled them; one agent also re-read tests it had left in `/tmp`.
+- So the "summary still works without its tests" result does not hold up and is withdrawn. The
+  keep-first cut-off runs did not recover anything, so their results stand.
+- The cleaning now removes compiled files, caches and the agent's `/tmp` files (#105). It is no
+  longer a main condition (ADR-0019), so the core experiment is unaffected.

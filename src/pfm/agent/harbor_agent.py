@@ -41,7 +41,7 @@ from pfm.agent.policies import (
     get_policy,
     gold_slot_entries,
 )
-from pfm.agent.workspace import SCRUB_SCRIPT, SNAPSHOT_CAP_CHARS, SNAPSHOT_SCRIPT
+from pfm.agent.workspace import SCRATCH_LIST, SNAPSHOT_CAP_CHARS, SNAPSHOT_SCRIPT, scrub_script
 from pfm.config import RunConfig
 from pfm.extract import EXTRACTOR_PROMPT_VERSION, CacheKey, ExtractionCache
 from pfm.llm import BudgetGuard, UsageLedger
@@ -148,6 +148,7 @@ def build_agent(
     fake_extractions: list[str] | None = None,
     gold: Gold | None = None,
     snapshot_dir: Path | None = None,
+    scratch_baseline: list[str] | None = None,
 ) -> tuple[ScriptedUserAgent, MeteredMiniModel]:
     stock = stock_config()
     guard = BudgetGuard(ledger, cfg.budget_per_run_usd, cfg.budget_total_usd)
@@ -215,7 +216,8 @@ def build_agent(
             (snapshot_dir / f"{point.name}.txt").write_text(text)
             log["snapshot"] = f"{snapshot_dir.name}/{point.name}.txt"
         if cfg.scrub_workspace:
-            log["scrubbed"] = [x for x in env.harness_exec(SCRUB_SCRIPT).splitlines() if x]
+            scrub = scrub_script(scratch_baseline)
+            log["scrubbed"] = [x for x in env.harness_exec(scrub).splitlines() if x]
         return log
 
     if cfg.scrub_workspace or (cfg.snapshot_workspace and snapshot_dir is not None):
@@ -247,6 +249,11 @@ class PfmAgent(BaseAgent):
         fake: dict[str, Any] = {}
         if opts.fake_model_script:
             fake = json.loads(await asyncio.to_thread(Path(opts.fake_model_script).read_text))
+        scratch_baseline = None
+        if cfg.scrub_workspace:  # what /tmp held before the agent started is never cleaned
+            listing = await environment.exec(SCRATCH_LIST)
+            if listing.return_code == 0:
+                scratch_baseline = (listing.stdout or "").splitlines()
         agent, model = build_agent(
             environment,
             asyncio.get_running_loop(),
@@ -260,6 +267,7 @@ class PfmAgent(BaseAgent):
             fake.get("extractions"),
             Gold.load(Path(opts.gold_path)) if opts.gold_path else None,
             self.logs_dir / "workspace",
+            scratch_baseline,
         )
         error = None
         isolate = not opts.allow_network and environment.type() == EnvironmentType.DOCKER
