@@ -132,7 +132,10 @@ docs/           SPEC.md PLAN.md decisions/
 - LiteLLM rejects a top-level `reasoning_effort` for `openrouter/deepseek/deepseek-v4.1-flash` and
   stock `drop_params: true` silently drops it; pfm sends it as OpenRouter's `reasoning: {effort}`.
 - DeepSeek bills half price in its off-peak window (16:30-00:30 UTC, OpenRouter passes it through);
-  start sweeps inside it.
+  start sweeps inside it with `pfm sweep <spec> --launch-until 23:30` (a run takes about 0.4-0.7 h),
+  and rerun the same command the next evening to resume.
+- GitHub milestone `due_on` given as `T00:00:00Z` or `T23:59:59Z` can land on the wrong day; pass
+  midday UTC (`T12:00:00Z`).
 - `docker run -v` needs absolute host paths; resolve paths before building docker commands.
 - Harbor's `network_mode = "no-network"` is rejected on Docker Desktop (its kernel lacks
   `CONFIG_NFT_FIB_INET`); pfm isolates the agent by disconnecting the container instead.
