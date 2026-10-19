@@ -118,7 +118,7 @@ provider was funded.
 | Dates | Work | Cost | Gate |
 |---|---|---|---|
 | Oct 17 | Proposal v2; recent-only condition built | $0 | |
-| Oct 18-21 | Next experiment: 3 tasks × 5 conditions × 2 runs (`sweeps/pivot-core.yaml`), rule-location labels, hand check of 30 labels | ≈ $10 | H1-H5 on new runs |
+| Oct 19-21 | Next experiment: 3 tasks × 5 conditions × 2 runs (`sweeps/pivot-core.yaml`), rule-location labels, hand check of 30 labels | ≈ $10 | H1-H5 on new runs |
 | Oct 21 | Direction gate | | go, or fall back |
 | Oct 20-24 | Review 9 more tasks (about 12 reviewed needed) | $0 | |
 | Oct 22-31 | Scale to about 12 tasks; second model on 4 tasks | ≈ $25 | generality |
@@ -128,7 +128,8 @@ provider was funded.
 | by Dec 4 | Course final report (extended paper) | | |
 | about Feb 1, 2027 | ICLR 2027 workshop version (dates estimated) | | |
 
-Expected total: about $70 of the $150 cap. Needs about $40 of new OpenRouter credit (about $1 left).
+Expected total: about $70 of the $150 cap. About $26 of OpenRouter credit is on hand (2026-10-19): enough for the next experiment and most of
+the scale-up; about $15 more is needed.
 Run sweeps in DeepSeek's off-peak window (16:30-00:30 UTC), when runs cost about $0.25-0.30.
 
 ## 8. Risks and fallback
