@@ -8,6 +8,9 @@ Budget: before each launch the sweep checks its own recorded spend plus an estim
 flight against `budget_usd`, and stops launching when the global ledger reaches the global cap
 (each run's BudgetGuard also enforces both caps on every call).
 
+Errors: after `MAX_CONSECUTIVE_ERRORS` trials in a row end in `error` (e.g. the provider refuses
+every call because a key limit was reached), no new trial starts; the next run retries them.
+
 Time: `launch_until` (a UTC deadline) stops new launches so paid runs stay inside DeepSeek's
 off-peak window; trials in flight finish, and the next run resumes the rest.
 """
@@ -208,6 +211,9 @@ def project(spec: SweepSpec, trials: list[Trial], state: SweepState, cfg: RunCon
     )
 
 
+MAX_CONSECUTIVE_ERRORS = 3
+
+
 def run_sweep(
     spec: SweepSpec,
     trials: list[Trial],
@@ -220,16 +226,20 @@ def run_sweep(
     now: Callable[[], dt.datetime] = lambda: dt.datetime.now(dt.UTC),
 ) -> str:
     """Run every trial not yet done, `spec.parallel` at a time. Returns why it stopped:
-    `done`, `sweep_budget`, `global_cap`, or `window` (`launch_until` passed)."""
+    `done`, `sweep_budget`, `global_cap`, `window` (`launch_until` passed), or `errors`
+    (`MAX_CONSECUTIVE_ERRORS` trials in a row ended in `error`)."""
     queue = [t for t in trials if not state.done(t)]
     in_flight: dict[Future[TrialResult], Trial] = {}
     stop = "done"
+    error_streak = 0
     with ThreadPoolExecutor(max_workers=spec.parallel) as pool:
         while queue or in_flight:
             while queue and len(in_flight) < spec.parallel and stop == "done":
                 per_trial = state.mean_cost() or spec.est_cost_per_trial_usd
                 committed = state.spent() + per_trial * (len(in_flight) + 1)
-                if launch_until is not None and now() >= launch_until:
+                if error_streak >= MAX_CONSECUTIVE_ERRORS:
+                    stop = "errors"
+                elif launch_until is not None and now() >= launch_until:
                     stop = "window"
                 elif committed > spec.budget_usd:
                     stop = "sweep_budget"
@@ -251,6 +261,7 @@ def run_sweep(
                     result = TrialResult(trial.key, "error", 0.0, None)
                     log(f"{trial.key}: runner failed: {e}")
                 state.record(result)
+                error_streak = error_streak + 1 if result.status == "error" else 0
                 log(f"done  {trial.key}: {result.status} ${result.cost_usd:.4f}")
     return stop
 
