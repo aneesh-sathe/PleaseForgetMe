@@ -134,6 +134,9 @@ docs/           SPEC.md PLAN.md decisions/
 - DeepSeek bills half price in its off-peak window (16:30-00:30 UTC, OpenRouter passes it through);
   start sweeps inside it with `pfm sweep <spec> --launch-until 23:30` (a run takes about 0.4-0.7 h),
   and rerun the same command the next evening to resume.
+- OpenRouter keys can carry their own spending limit, separate from account credit; a key at its
+  limit returns 403 "Key limit exceeded" on every call. Check both before a sweep; `pfm sweep` stops
+  after 3 errored trials in a row (rerun to retry them).
 - GitHub milestone `due_on` given as `T00:00:00Z` or `T23:59:59Z` can land on the wrong day; pass
   midday UTC (`T12:00:00Z`).
 - `docker run -v` needs absolute host paths; resolve paths before building docker commands.

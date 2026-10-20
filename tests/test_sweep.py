@@ -8,6 +8,7 @@ import pytest
 
 from pfm.config import RunConfig
 from pfm.sweep import (
+    MAX_CONSECUTIVE_ERRORS,
     STATE_FILE,
     SweepSpec,
     SweepState,
@@ -262,3 +263,26 @@ def test_next_utc_rolls_over_midnight() -> None:
     assert next_utc("23:30", evening) == dt.datetime(2026, 10, 19, 23, 30, tzinfo=dt.UTC)
     assert next_utc("00:00", evening) == dt.datetime(2026, 10, 20, 0, 0, tzinfo=dt.UTC)
     assert next_utc("16:30", evening) == dt.datetime(2026, 10, 20, 16, 30, tzinfo=dt.UTC)
+
+
+def test_consecutive_errors_stop_new_launches(tmp_path: Path, cfg: RunConfig) -> None:
+    s = spec(parallel=2, arms=["full", "summary"], seeds=3)
+    trials = plan(s, ["a", "b"])  # 12 trials
+    runner = FakeRunner(status="error", cost=0.0)
+    stop, state = go(s, trials, tmp_path, cfg, runner)
+    assert stop == "errors"
+    assert len(runner.calls) <= MAX_CONSECUTIVE_ERRORS + s.parallel - 1
+    assert all(r.status == "error" for r in state.results.values())
+
+
+def test_a_success_resets_the_error_streak(tmp_path: Path, cfg: RunConfig) -> None:
+    s = spec(parallel=1, arms=["full"], seeds=6)
+    trials = plan(s, ["a"])
+    ok_every_other = {t.key for i, t in enumerate(trials) if i % 2 == 1}
+
+    def runner(trial: Trial, jobs: Path) -> TrialResult:
+        status = "completed" if trial.key in ok_every_other else "error"
+        return TrialResult(trial.key, status, 0.1, str(jobs))
+
+    stop, _ = go(s, trials, tmp_path, cfg, runner)
+    assert stop == "done"
