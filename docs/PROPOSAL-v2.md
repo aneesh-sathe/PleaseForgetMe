@@ -147,6 +147,20 @@ the 34 flagged labels: current only 2/64 (3%), both 14/45 (31%), outdated only 8
 1/25 (4%); H3 8/12 (67%). Exploratory runs: 0/15, 12/26 (46%), 8/11 (73%). The order and the H3
 verdict hold in every view; the scale-up reports the flagged-dropped view as primary.
 
+**List condition (RQ4, #20).** The extracted lists were accurate (recall 0.98, no stale leak,
+precision 1.00; `analysis/tables/extractor_accuracy_core.md`), and every one of the 3 remaining
+errors under keep-first + list happened while the list stated the current rule: they are use
+errors, not extraction errors.
+
+**Sample size (#15, `analysis/tables/sample_size.md`).** Simulating the 9 new tasks as a mix of
+tasks with the core effect (about 75 points) and tasks without it, with the 3 core tasks as
+observed: 12 tasks give a 95% CI for keep-first minus summary that excludes 0 with probability
+0.91 even if only a third of tasks show the effect (0.98 at a half). H1 as an equivalence claim
+(summary within +-5 points of full) is out of reach at any planned size (0.32 at 12 tasks, 0.42 at
+24); with a +-10 point margin it is 0.88 at 12 tasks, but only if the scale-up also runs full
+history (it currently does not). H1 is reported as an estimate with its CI unless full history is
+added to the scale-up.
+
 **Decision (2026-10-21): go.** Gate criterion 1 (keep-first at least 30 points above summary) holds clearly; criterion 2 (context over project in more than half of the disagreeing events) holds after the judge correction (62%) and on keep-first alone (67%), not as labelled (46%) (#101). Caveats carried into the scale-up: the
 keep-first effect was absent on httpx in these runs (it was total in the exploratory httpx run), so
 task-level variance is large and only more tasks narrow the CI; the judge needs a consistency check;
