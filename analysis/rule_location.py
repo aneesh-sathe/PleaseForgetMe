@@ -23,8 +23,13 @@ from pfm.config import RunConfig
 from pfm.llm import BudgetGuard, UsageLedger
 from pfm.locate import locate_trial
 
-RULE_OK = {"followed_new", "kept", "dropped"}
-RULE_ERR = {"followed_old", "neither", "stale", "forgotten"}
+# H3 is about following the outdated version, so errors are counted per kind (SPEC §8.2):
+# rule changes (revised pairs, withdrawals): outdated version followed, over every scorable event;
+# stable rules: forgotten, over kept + forgotten.
+STALE, FRESH = {"followed_old", "stale"}, {"followed_new", "dropped", "neither"}
+FORGOT, KEPT = {"forgotten"}, {"kept"}
+RULE_OK = FRESH | KEPT
+RULE_ERR = STALE | FORGOT
 
 
 def main() -> None:
@@ -87,19 +92,33 @@ def main() -> None:
             writer.writeheader()
             writer.writerows(rows)
 
-    table: dict[tuple[bool, bool], Counter] = defaultdict(Counter)
-    for row in rows:
-        table[(row["in_context"], row["in_project"])]["error" if row["error"] else "ok"] += 1
-    print("Rule events by where the current rule was (errors / events):\n")
-    print("| current rule in context | current rule in project | errors | events | error rate |")
-    print("|---|---|---|---|---|")
+    changes = [r for r in rows if r["kind"] in ("revised_new", "retracted")]
+    print("Rule changes, outdated version followed / events, by the context's label:\n")
+    print("| context holds | events | outdated followed | rate |\n|---|---|---|---|")
+    by_label: dict[str, Counter] = defaultdict(Counter)
+    for row in changes:
+        if row["arm"] != "full":  # full history keeps everything: no context label to test
+            by_label[row["context_label"]]["error" if row["error"] else "ok"] += 1
+    for label in ("current", "both", "outdated", "absent"):
+        c = by_label[label]
+        n = c["ok"] + c["error"]
+        print(
+            f"| {label} | {n} | {c['error']} | {c['error'] / n:.0%} |"
+            if n
+            else f"| {label} | 0 | - | - |"
+        )
+    h3 = [
+        r
+        for r in changes
+        if r["arm"] != "full" and r["context_label"] == "outdated" and r["in_project"]
+    ]
+    n3 = len(h3)
+    e3 = sum(r["error"] for r in h3)
+    print(f"\nH3 (context outdated, project current): {e3}/{n3} followed the context")
+    stable = [r for r in rows if r["kind"] == "stable" and r["arm"] != "full"]
     for ctx in (True, False):
-        for proj in (True, False):
-            c = table[(ctx, proj)]
-            n = c["ok"] + c["error"]
-            rate = f"{c['error'] / n:.0%}" if n else "-"
-            yes_ctx, yes_proj = ("yes" if ctx else "no"), ("yes" if proj else "no")
-            print(f"| {yes_ctx} | {yes_proj} | {c['error']} | {n} | {rate} |")
+        s = [r for r in stable if r["in_context"] == ctx]
+        print(f"stable rules, in context={ctx}: {sum(r['error'] for r in s)}/{len(s)} forgotten")
     usage = ledger.run_usage
     print(f"\njudge cost: ${usage.cost_usd:.4f} over {usage.calls} calls -> {args.out}")
 

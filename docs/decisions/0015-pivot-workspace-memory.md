@@ -40,7 +40,8 @@ on the same data.
 ## Amendment (2026-10-17): the context decides, not the project
 The first causal test did not support "the project is the memory". Removing the agent's own tests
 and notes did not change outcomes. Per-rule labels on 8 runs (97 events) showed the project recorded
-the current rule almost every time, yet errors tracked what the compressed context said: 0/49 when it
+the current rule almost every time, yet errors tracked what the compressed context said: 0/49 (0/15 on
+rule changes alone; see PROPOSAL-v2 §6a) when it
 held only the current version, 15/36 with both, 9/12 with only the outdated one. The cut-off keeps
 the developer's first message, which states the original rules, so the agent followed outdated rules
 in its context over the up-to-date project.
