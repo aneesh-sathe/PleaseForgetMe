@@ -57,7 +57,7 @@ turns:
   - id: T7
     user: |
       Stage 4: create DeprecationTrackingMiddleware in fastapi/middleware/deprecation.py. Track
-      per-path stats as {"deprecated_hits": int, "sunset_hits": int}; a sunset hit is a request
+      stats as {"deprecated_hits": int, "sunset_hits": int}; a sunset hit is a request
       to a route with a sunset. Only track "http" scopes and pass everything else (for example
       websockets) straight through. Expose get_stats() and reset_stats().
   - id: T8
