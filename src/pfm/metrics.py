@@ -25,8 +25,14 @@ COMPARISONS: list[tuple[str, str, str]] = [
     ("RQ2", "living_spec", "summary"),
     ("RQ2", "living_spec", "pin_all"),
     ("RQ3", "oracle", "living_spec"),
+    # Pivot hypotheses (PROPOSAL-v2 §4, ADR-0017): summary vs full is H1 (RQ1 above).
+    ("H2", "truncate", "summary"),
+    ("H4", "recent", "truncate"),
+    ("H5", "truncate_spec", "truncate"),
+    ("H5", "truncate_spec", "summary"),
 ]
-"""(question, arm, baseline): differences are arm minus baseline."""
+"""(question, arm, baseline): differences are arm minus baseline. A comparison is reported only
+when both arms ran."""
 
 
 def control_exclusions(events: Iterable[Event]) -> set[tuple[str, str]]:

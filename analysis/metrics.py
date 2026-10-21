@@ -1,6 +1,10 @@
 """Headline tables for RQ1-RQ3 from one or more sweeps (SPEC §8.2-§8.3, #33).
 
     uv run python analysis/metrics.py runs/sweeps/main runs/sweeps/controls --out analysis/tables
+    uv run python analysis/metrics.py runs/sweeps/pivot-core --controls runs/sweeps/pilot
+
+`--controls` takes no-revision control runs (ADR-0013) from other sweeps without mixing in their
+main runs (e.g. the pivot's core experiment reuses the pilot's controls on the same tasks).
 
 Reads each sweep's `events.csv` and `state.jsonl` (run records and verifier rewards), and writes
 markdown tables to stdout and CSVs to --out. PASS_TO_PASS regressions are not computed yet: the
@@ -27,11 +31,13 @@ from pfm.metrics import (
 from pfm.scoring import Event, Outcome
 
 
-def load_events(sweeps: list[Path]) -> list[Event]:
+def load_events(sweeps: list[Path], variant: str | None = None) -> list[Event]:
     events = []
     for sweep in sweeps:
         with (sweep / "events.csv").open() as fh:
             for row in csv.DictReader(fh):
+                if variant is not None and row["variant"] != variant:
+                    continue
                 outcome = cast(Outcome, row.pop("outcome"))
                 events.append(Event(**row, outcome=outcome))
     return events
@@ -87,10 +93,13 @@ def main() -> None:
     parser.add_argument("sweeps", nargs="+", type=Path)
     parser.add_argument("--out", type=Path, default=Path("runs/metrics"))
     parser.add_argument("--n-boot", type=int, default=2000)
+    parser.add_argument(
+        "--controls", nargs="*", type=Path, default=[], help="sweeps to take only controls from"
+    )
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
 
-    events = load_events(args.sweeps)
+    events = load_events(args.sweeps) + load_events(args.controls, variant="control")
     excluded = control_exclusions(events)
     c = counts(events, excluded)
     arms = sorted({a for a, _ in c})
