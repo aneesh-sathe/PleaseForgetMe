@@ -1,5 +1,6 @@
-# Scale-up (P4', #31, ADR-0019): the 9 other validated DeepSWE tasks x the four compressed
-# conditions x 1 seed (36 runs), plus one no-revision control per task (9 runs, ADR-0013).
+# Scale-up (P4', #31, ADR-0019): the 9 other validated DeepSWE tasks x the five conditions x 1 seed
+# (45 runs; full history added 2026-10-21 so H1 does not rest on the 3 core tasks, see
+# analysis/tables/sample_size.md), plus one no-revision control per task (9 runs, ADR-0013).
 # Launches only after the reviews (#23-#25) set `reviewed_by`; until then the dry run refuses.
 # Core experiment: $0.126 per run on average, part list price; $0.20 is a conservative projection.
 #   uv run pfm sweep sweeps/pivot-scaleup.yaml --dry-run
@@ -15,7 +16,7 @@ tasks:
   - deepswe_mobly-grouped-test-barriers
   - deepswe_pwntools-tube-multiplexing
   - deepswe_returns-validated-error-accumulation
-arms: [summary, truncate, recent, truncate_spec]
+arms: [full, summary, truncate, recent, truncate_spec]
 seeds: 1
 control: true
 parallel: 3
