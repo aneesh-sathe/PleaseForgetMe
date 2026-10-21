@@ -89,7 +89,7 @@ def test_full_history_context_counts_as_current(tmp_path: Path) -> None:
 def test_invalid_judge_replies_fail_after_retries() -> None:
     _, gold = toy()
     reqs = scored_requirements(gold)
-    with pytest.raises(ExtractionError, match="after 3 attempts"):
+    with pytest.raises(ExtractionError, match="after 5 attempts"):
         judge_text("text", "kind", reqs, gold, lambda _m: json.dumps({"G1": "maybe"}))
 
 
@@ -143,3 +143,16 @@ def test_list_check_flags_a_context_label_the_list_contradicts(tmp_path: Path) -
 def test_list_check_is_skipped_without_a_list(tmp_path: Path) -> None:
     trial = make_trial(tmp_path, "truncate")
     assert check_list(trial, TOY, lambda _m: pytest.fail("no list, no judge call")) is None
+
+
+def test_judge_reply_with_noise_around_the_json_still_parses() -> None:
+    _, gold = toy()
+    reqs = scored_requirements(gold)
+    replies = iter(
+        [
+            "",  # empty content (the model answered with a tool call)
+            'echo done\n```json\n{"G1": "current", "G2": "both", "G3": "absent"}\n```',
+        ]
+    )
+    labels = judge_text("text", "kind", reqs, gold, lambda _m: next(replies))
+    assert labels == {"R1": "current", "X1": "both", "Z1": "absent"}
