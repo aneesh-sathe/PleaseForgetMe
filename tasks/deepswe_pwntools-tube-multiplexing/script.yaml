@@ -77,9 +77,8 @@ turns:
   - compact: post
   - id: T6
     user: |
-      Stage 3: per-channel stats. Give MuxChannel a stats property that returns a dict of
-      counters: bytes_sent, bytes_received, frames_sent and frames_received, all starting at
-      zero.
+      Stage 3: per-channel stats. Give MuxChannel a stats property that returns the stats dict we
+      planned, with every counter starting at zero.
   - id: T7
     user: |
       Stage 4: flow control. Buffer (pwnlib/tubes/buffer.py) gets set_watermarks(high=None,

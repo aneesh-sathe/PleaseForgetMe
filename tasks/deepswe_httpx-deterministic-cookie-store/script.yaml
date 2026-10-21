@@ -70,8 +70,8 @@ turns:
       Now extract_cookies(response): read every Set-Cookie header of the response and store the
       cookies, using response.request as the origin. One header value can carry several
       cookies separated by commas, and an Expires date contains a comma itself
-      (Expires=Wed, 21 Oct 2099 07:28:00 GMT), so split carefully. Skip empty strings and
-      anything without a name=value pair; ignore unknown attributes. No Domain attribute means
+      (Expires=Wed, 21 Oct 2099 07:28:00 GMT), so split carefully. Skip empty header
+      entries and entries with no "=" in them; ignore unknown attributes. No Domain attribute means
       a host-only cookie for the request host. With Domain (case-insensitive, leading dot
       ignored), store the cookie only if the request host is that domain or a subdomain of it.
       Path defaults to the request path up to and including its last "/"; a Path that is empty
