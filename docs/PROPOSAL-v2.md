@@ -140,6 +140,13 @@ the label check, #100). Definition (2026-10-21): an error is the outdated versio
 rules are counted separately. The exploratory table in section 1 is recomputed on this definition
 (only its first row changes, from 0/49 including stable rules to 0/15).
 
+**Consistency check (2026-10-21, #116).** A second judge pass with the requirements in reverse order
+agreed on 209/235 context labels (89%) and 272/279 project labels (97%); judging the `truncate_spec`
+lists alone caught 9 context labels the list contradicts (the known error and four more). Without
+the 34 flagged labels: current only 2/64 (3%), both 14/45 (31%), outdated only 8/15 (53%), silent
+1/25 (4%); H3 8/12 (67%). Exploratory runs: 0/15, 12/26 (46%), 8/11 (73%). The order and the H3
+verdict hold in every view; the scale-up reports the flagged-dropped view as primary.
+
 **Decision (2026-10-21): go.** Gate criterion 1 (keep-first at least 30 points above summary) holds clearly; criterion 2 (context over project in more than half of the disagreeing events) holds after the judge correction (62%) and on keep-first alone (67%), not as labelled (46%) (#101). Caveats carried into the scale-up: the
 keep-first effect was absent on httpx in these runs (it was total in the exploratory httpx run), so
 task-level variance is large and only more tasks narrow the CI; the judge needs a consistency check;

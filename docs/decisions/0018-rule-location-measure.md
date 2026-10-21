@@ -27,6 +27,12 @@ for both places at the moment that matters.
   by hand against the texts; agreement is reported, and a label class below 80% agreement is not
   used for claims.
 
+- **Consistency (amended 2026-10-21, #116).** A second pass labels every text with the
+  requirements in reverse order (`locate_trial(second_pass=True)`); for `truncate_spec` runs the
+  list is also judged alone (`check_list`). Labels where the passes disagree, or that the list
+  contradicts, are flagged (`analysis/locate_consistency.py`); results are reported with and
+  without them (`rule_location.py --drop-flagged`).
+
 ## Alternatives
 - String matching on rule keywords: brittle across paraphrases, and code implements rules without
   naming them.

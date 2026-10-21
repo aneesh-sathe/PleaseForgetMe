@@ -5,10 +5,15 @@ after compaction state the current version of each rule, and does the project (t
 snapshot taken at that point, before any cleaning) record it? A judge call (the run's pinned model,
 metered, cached next to the trial) labels each rule in each text as `current`, `outdated`, `both` or
 `absent`. Full-history runs keep the whole conversation, so their context counts as `current`.
+
+Consistency (#116): a second pass labels the same texts with the requirements in reverse order (so
+each gets a different id and position); for `truncate_spec` the requirements list is also judged
+alone. `flag_labels` marks a label when the passes disagree, or when the list states the current
+version but the context label says the context does not.
 """
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -66,8 +71,16 @@ def scored_requirements(gold: Gold) -> list[Requirement]:
 
 
 def judge_text(
-    text: str, kind: str, reqs: list[Requirement], gold: Gold, complete: Complete
+    text: str,
+    kind: str,
+    reqs: list[Requirement],
+    gold: Gold,
+    complete: Complete,
+    reverse: bool = False,
 ) -> dict[str, str]:
+    """Labels per requirement id. `reverse` lists the requirements in reverse order, so each gets
+    another id and position (the second, independent pass)."""
+    reqs = list(reversed(reqs)) if reverse else reqs
     prompt = LOCATE_PROMPT.format(
         kind=kind,
         requirements="\n".join(requirement_lines(reqs, gold)),
@@ -127,10 +140,12 @@ def trial_texts(trial_dir: Path, script: TurnScript) -> TrialTexts:
 
 
 def locate_trial(
-    trial_dir: Path, task_dir: Path, complete: Complete
+    trial_dir: Path, task_dir: Path, complete: Complete, second_pass: bool = False
 ) -> dict[str, dict[str, str | None]]:
-    """requirement id -> {"context": label, "project": label or None}; cached in the trial dir."""
-    cache = trial_dir / "agent" / f"locate.{LOCATE_PROMPT_VERSION}.json"
+    """requirement id -> {"context": label, "project": label or None}; cached in the trial dir.
+    `second_pass` labels again with the requirements in reverse order (own cache)."""
+    suffix = ".p2" if second_pass else ""
+    cache = trial_dir / "agent" / f"locate.{LOCATE_PROMPT_VERSION}{suffix}.json"
     if cache.exists():
         return json.loads(cache.read_text())
     script = TurnScript.load(task_dir / "script.yaml")
@@ -140,16 +155,64 @@ def locate_trial(
     context = (
         {r.id: "current" for r in reqs}
         if texts.context is None
-        else judge_text(texts.context, "the agent's context after compaction", reqs, gold, complete)
+        else judge_text(
+            texts.context, "the agent's context after compaction", reqs, gold, complete, second_pass
+        )
     )
     project = (
         None
         if texts.project is None
-        else judge_text(texts.project, "the project's changed files", reqs, gold, complete)
+        else judge_text(
+            texts.project, "the project's changed files", reqs, gold, complete, second_pass
+        )
     )
     out: dict[str, dict[str, str | None]] = {
         r.id: {"context": context[r.id], "project": project[r.id] if project else None}
         for r in reqs
     }
     cache.write_text(json.dumps(out, indent=1))
+    return out
+
+
+LIST_KIND = "the list of current requirements given to the agent"
+
+
+def check_list(trial_dir: Path, task_dir: Path, complete: Complete) -> dict[str, str] | None:
+    """For a run with a requirements list (`truncate_spec`): labels of the list judged alone, from
+    the last compaction's slot; cached. None for runs without a list."""
+    run = json.loads((trial_dir / "agent" / "pfm_run.json").read_text())
+    slots = [c.get("slot") for c in run.get("compactions", []) if c.get("slot")]
+    if run["arm"] != "truncate_spec" or not slots:
+        return None
+    cache = trial_dir / "agent" / f"locate.{LOCATE_PROMPT_VERSION}.list.json"
+    if cache.exists():
+        return json.loads(cache.read_text())
+    gold = Gold.load(task_dir / "gold.yaml")
+    labels = judge_text(slots[-1], LIST_KIND, scored_requirements(gold), gold, complete)
+    cache.write_text(json.dumps(labels, indent=1))
+    return labels
+
+
+PRESENT = ("current", "both")
+
+
+def flag_labels(
+    first: Mapping[str, Mapping[str, str | None]],
+    second: Mapping[str, Mapping[str, str | None]],
+    listed: Mapping[str, str] | None,
+) -> dict[str, list[str]]:
+    """requirement id -> reasons its labels are not trustworthy (only flagged ids)."""
+    out: dict[str, list[str]] = {}
+    for rid, lab in first.items():
+        reasons = []
+        for where in ("context", "project"):
+            a, b = lab[where], second[rid][where]
+            if a != b:
+                reasons.append(f"{where} passes disagree ({a} vs {b})")
+        if listed and listed.get(rid) in PRESENT and lab["context"] not in PRESENT:
+            reasons.append(
+                f"the list states the current version; context labelled {lab['context']}"
+            )
+        if reasons:
+            out[rid] = reasons
     return out

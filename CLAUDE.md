@@ -137,6 +137,8 @@ docs/           SPEC.md PLAN.md decisions/
 - OpenRouter keys can carry their own spending limit, separate from account credit; a key at its
   limit returns 403 "Key limit exceeded" on every call. Check both before a sweep; `pfm sweep` stops
   after 3 errored trials in a row (rerun to retry them).
+- Rule-location labels come from a judge and can be wrong: run `analysis/locate_consistency.py`
+  on a sweep before `rule_location.py --drop-flagged`, and report both views (ADR-0018).
 - GitHub milestone `due_on` given as `T00:00:00Z` or `T23:59:59Z` can land on the wrong day; pass
   midday UTC (`T12:00:00Z`).
 - `docker run -v` needs absolute host paths; resolve paths before building docker commands.
