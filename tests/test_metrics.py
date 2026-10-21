@@ -186,3 +186,30 @@ def test_controls_from_another_sweep_exclude_pairs_without_adding_main_runs(
     assert "pairs excluded by the no-revision control: 1" in proc.stdout
     assert "| summary | 0.0 | 0.0 | 0.0 |" in proc.stdout  # the pilot's stale summary is ignored
     assert "| H2 | truncate - summary | stale_adherence | 1 | 100.0 |" in proc.stdout
+
+
+def test_a_retried_trial_counts_once_with_its_final_record(tmp_path: Path) -> None:
+    sweep = tmp_path / "sweep"
+    sweep.mkdir()
+    state = []
+    for attempt, (status, reward, cost) in enumerate(
+        (("error", "0", 0.0), ("completed", "1", 0.3))
+    ):
+        trial = sweep / "jobs" / f"attempt{attempt}"
+        (trial / "agent").mkdir(parents=True)
+        (trial / "verifier").mkdir()
+        run = {"status": status, "usage": {"cost_usd": cost}}
+        (trial / "agent" / "pfm_run.json").write_text(json.dumps(run))
+        (trial / "verifier" / "reward.txt").write_text(reward)
+        key = "a__full__main__s0"
+        state.append({"key": key, "status": status, "cost_usd": cost, "trial_dir": str(trial)})
+    (sweep / "state.jsonl").write_text("\n".join(json.dumps(s) for s in state) + "\n")
+    write_events(task_events("a", "full", stale=False, forgot=False), sweep / "events.csv")
+    script = str(REPO / "analysis" / "metrics.py")
+    proc = subprocess.run(
+        [sys.executable, script, str(sweep), "--out", str(tmp_path / "t")],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "| full | 1 | 100.0 | 0.300 |" in proc.stdout

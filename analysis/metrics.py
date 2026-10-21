@@ -47,8 +47,11 @@ def load_runs(sweeps: list[Path]) -> list[dict]:
     """One row per finished trial: arm, task, seed, variant, status, resolved, cost, tokens."""
     rows = []
     for sweep in sweeps:
+        last: dict[str, dict] = {}  # state.jsonl has one record per attempt; the last one counts
         for line in (sweep / "state.jsonl").read_text().splitlines():
             r = json.loads(line)
+            last[r["key"]] = r
+        for r in last.values():
             if not r.get("trial_dir"):
                 continue
             trial = Path(r["trial_dir"])
