@@ -20,7 +20,7 @@ spent) favour fewer, better-reviewed tasks.
   | Run set | Size | Purpose |
   |---|---|---|
   | Core | 3 pilot tasks x 5 conditions x 2 seeds = 30 | H1-H5 on new runs; direction gate 2026-10-21 |
-  | Scale-up | 9 tasks x 4 compressed conditions x 1 seed = 36 | generality across tasks |
+  | Scale-up | 9 tasks x 5 conditions x 1 seed = 45 (full added 2026-10-21) | generality across tasks; H1 on 12 tasks |
   | Controls | 1 no-revision control per new task = 9 (ADR-0013) | exclude pairs whose X' is ignored |
   | Second model | 4 tasks x {`summary`, `truncate`, `truncate_spec`} = 12 | not one model's quirk |
   | Reruns | about 10% | infrastructure failures |
