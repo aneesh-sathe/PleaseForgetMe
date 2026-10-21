@@ -158,3 +158,31 @@ def test_uninformative_control_events_do_not_exclude_a_pair() -> None:
         ev("a", "full", "X2", "revised_new", "missing", "control"),  # nothing known
     ]
     assert control_exclusions(events) == set()
+
+
+def test_controls_from_another_sweep_exclude_pairs_without_adding_main_runs(
+    tmp_path: Path,
+) -> None:
+    core, pilot = tmp_path / "core", tmp_path / "pilot"
+    for d in (core, pilot):
+        d.mkdir()
+        (d / "state.jsonl").write_text("")
+    write_events(
+        task_events("a", "truncate", stale=True, forgot=False)
+        + task_events("a", "summary", stale=False, forgot=False),
+        core / "events.csv",
+    )
+    write_events(
+        [
+            ev("a", "full", "X1", "revised_new", "followed_new", "control"),  # X1' ignored
+            *task_events("a", "summary", stale=True, forgot=True),  # pilot main: not counted
+        ],
+        pilot / "events.csv",
+    )
+    out = tmp_path / "tables"
+    cmd = [sys.executable, str(REPO / "analysis" / "metrics.py"), str(core), "--out", str(out)]
+    proc = subprocess.run([*cmd, "--controls", str(pilot)], capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr
+    assert "pairs excluded by the no-revision control: 1" in proc.stdout
+    assert "| summary | 0.0 | 0.0 | 0.0 |" in proc.stdout  # the pilot's stale summary is ignored
+    assert "| H2 | truncate - summary | stale_adherence | 1 | 100.0 |" in proc.stdout
