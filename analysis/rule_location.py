@@ -6,6 +6,9 @@ scored events, and tabulate errors by context x project.
 
     uv run python analysis/rule_location.py runs/sweeps/pivot-cleaned-slice \\
         runs/sweeps/pivot-intact-cutoff
+
+`--drop-flagged` leaves out labels that `locate_consistency.py` flagged (passes disagree, or the
+requirements list contradicts the context label); report both views.
 """
 
 import argparse
@@ -21,7 +24,7 @@ from pfm.agent.harbor_agent import build_model, stock_config
 from pfm.agent.model import MeteredMiniModel, completer
 from pfm.config import RunConfig
 from pfm.llm import BudgetGuard, UsageLedger
-from pfm.locate import locate_trial
+from pfm.locate import LOCATE_PROMPT_VERSION, locate_trial
 
 # H3 is about following the outdated version, so errors are counted per kind (SPEC §8.2):
 # rule changes (revised pairs, withdrawals): outdated version followed, over every scorable event;
@@ -38,6 +41,7 @@ def main() -> None:
     parser.add_argument("--tasks-dir", type=Path, default=Path("tasks"))
     parser.add_argument("--budget-usd", type=float, default=0.5)
     parser.add_argument("--out", type=Path, default=Path("runs/rule_location.csv"))
+    parser.add_argument("--drop-flagged", action="store_true", help="skip flagged labels (#116)")
     args = parser.parse_args()
     load_dotenv(".env")
 
@@ -53,9 +57,12 @@ def main() -> None:
     rows = []
     for sweep in args.sweeps:
         events = list(csv.DictReader((sweep / "events.csv").open()))
+        last: dict[str, dict] = {}  # one record per attempt; the last one is the trial
         for line in (sweep / "state.jsonl").read_text().splitlines():
             r = json.loads(line)
-            if not r.get("trial_dir"):
+            last[r["key"]] = r
+        for r in last.values():
+            if not r.get("trial_dir") or r.get("status") != "completed":
                 continue
             trial = Path(r["trial_dir"])
             run = json.loads((trial / "agent" / "pfm_run.json").read_text())
@@ -63,9 +70,15 @@ def main() -> None:
                 continue  # runs from before snapshots existed
             task = r["key"].split("__")[0]
             where = locate_trial(trial, args.tasks_dir / task, judge)
+            flags_file = trial / "agent" / f"locate.{LOCATE_PROMPT_VERSION}.flags.json"
+            if args.drop_flagged and not flags_file.exists():
+                raise SystemExit(f"run analysis/locate_consistency.py first ({trial})")
+            flagged = json.loads(flags_file.read_text()) if args.drop_flagged else {}
             scrub = bool(run.get("config", {}).get("scrub_workspace"))
             for e in events:
                 if e["trial"] != trial.name or e["outcome"] not in RULE_OK | RULE_ERR:
+                    continue
+                if e["requirement"] in flagged:
                     continue
                 loc = where.get(e["requirement"], {})
                 rows.append(
