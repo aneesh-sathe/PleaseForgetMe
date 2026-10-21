@@ -26,6 +26,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "matplotlib>=3.10",
     "numpy>=2.5.3",
     "pre-commit>=4.6.2",
     "pyright>=1.1.414",
