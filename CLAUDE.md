@@ -70,16 +70,17 @@ direction gate: keep-first 65% stale adherence vs summary 5%, list back to 7.5%,
 Phase P4' (scale-up, due 2026-10-31). Issues are the source of truth; this is the map.
 - **Done:** core experiment and go decision (#99, #101); judge consistency check (#116); sample
   size (#15) and list-error analysis (#20); first paper figures (#35, partly); first-pass review of
-  the 9 scale-up tasks with wording fixes merged (#120, findings on #23-#25). On 2026-10-21 Aneesh
+  the 9 scale-up tasks with wording fixes merged (#120, findings on #23-#25); all 9 signed off
+  by Aneesh (`reviewed_by`, 2026-10-21), so 12 tasks are reviewed. On 2026-10-21 Aneesh
   picked up Akarsh's #15, #20, #35 and the reviews (the Oct 20 contribution plan assigned them to
   Akarsh; the Oct 26 midterm report records the change).
 - **Next, in order:**
-  1. Review sign-off (#23-#25): a human reads each scale-up task's `script.yaml` against
-     `docs/AUTHORING.md` §7 and sets `reviewed_by` to their own handle. An agent never sets it.
-  2. Scale-up (#31): `sweeps/pivot-scaleup.yaml` (45 trials, about $9; refuses until step 1). Then
-     `rule_location.py`, `locate_consistency.py`, `metrics.py`, `figures.py` on it.
-  3. Second model (#37, Akarsh): waits on the advisor's choice; one trial first to measure cost.
-  4. Workshop paper (#102): AGENT@ICSE 2026-11-13 or AAAI-27 Agentic SE 2026-11-20.
+  1. Scale-up (#31): `sweeps/pivot-scaleup.yaml` (45 trials, about $9; dry run passes). Needs the
+     team's OK to spend. Then `rule_location.py`, `locate_consistency.py`, `metrics.py`,
+     `figures.py` on it.
+  2. Second model (#37, Akarsh): waits on the advisor's choice; one trial first to measure cost.
+  3. Workshop paper (#102): AGENT@ICSE 2026-11-13 or AAAI-27 Agentic SE 2026-11-20.
+  Task sign-off (`reviewed_by`) is always a human's own handle; an agent never sets it alone.
 - **Open decisions (team + advisor):** add `full` to the scale-up (9 runs, about $1-2) so H1 is
   not resting on 3 tasks (`analysis/tables/sample_size.md`); venue; second model.
 - **Also open:** a person confirms the label-check disagreements (#100,
