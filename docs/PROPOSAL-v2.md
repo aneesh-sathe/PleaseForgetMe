@@ -109,8 +109,40 @@ compressed conditions, and a second model on the critical conditions for 4 tasks
 | Keep-first cut-off, own tests and notes removed | 3 | 8 of 25 wrong |
 | Summary, own tests and notes removed | 3 | 0 wrong, but not a clean test: all three agents recovered their deleted tests from compiled Python files or `/tmp` (#105, fixed) |
 | Rule-location labels (8 runs with project snapshots) | 97 events | table in section 1 |
+| Core experiment (new runs) | 30 | section 6a |
 
-Total spend: about $32 of the $150 cap, about $25 of it on test providers before the project's
+### 6a. Core experiment (2026-10-20/21): 3 tasks x 5 conditions x 2 runs, new runs
+
+Stale adherence = outdated rule followed or withdrawn feature kept, over scorable rule-change checks
+(one pair excluded by the pilot's no-revision control). Task-cluster bootstrap 95% CIs over 3 tasks.
+
+| Condition | Stale adherence | Forgetting | Broken units |
+|---|---|---|---|
+| Full history | 4.4% | 0% | 2.6% |
+| Summary | 5.4% | 5.0% | 19.7% |
+| Keep-first cut-off | **65.0%** | 0% | 9.2% |
+| Recent-only cut-off | 2.2% | 0% | 2.6% |
+| Keep-first + list | 7.5% | 0% | 13.2% |
+
+| Hypothesis | Result | Verdict |
+|---|---|---|
+| H1 summary within 5 points of full | stale +1.0 [0, 5.7]; forgetting +5.0 [0, 20] | holds (forgetting at the limit) |
+| H2 keep-first at least 30 points above summary | +59.6 [0, 100]; per task 15/16, 11/15, 0/13 | holds on 2 of 3 tasks; CI includes 0 |
+| H3 context over project when they disagree | 13/24 (54%) as labelled; 10/14 (71%) after a judge error is corrected; keep-first only 10/12 (83%) | holds |
+| H4 recent-only below keep-first, little forgetting | -62.8 [-100, 6.2]; forgetting 0%; 1/26 errors when the context was silent | holds |
+| H5 list brings keep-first back to summary | +2.1 [0, 2.9] vs summary; -57.5 [-100, 0] vs keep-first | holds |
+
+Errors by what the compressed context held (rule changes, compressed conditions): current only 2/64
+(3%), both 20/59 (34%), outdated only 13/29 (45%), silent 1/26 (4%). The judge labelled one
+keep-first + list run "outdated" although its list stated every current rule; those 10 events are
+"both" (added to the label check, #100).
+
+**Decision (2026-10-21): go.** Both gate criteria hold (#101). Caveats carried into the scale-up: the
+keep-first effect was absent on httpx in these runs (it was total in the exploratory httpx run), so
+task-level variance is large and only more tasks narrow the CI; the judge needs a consistency check;
+summary breaks more units than full history (20% vs 3%), a secondary finding to track.
+
+Total spend: about $37 of the $150 cap, about $25 of it on test providers before the project's
 provider was funded.
 
 ## 7. Timeline
