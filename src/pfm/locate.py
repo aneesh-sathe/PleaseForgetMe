@@ -43,7 +43,7 @@ Text:
 
 LABELS = ("current", "outdated", "both", "absent")
 TEXT_CAP_CHARS = 120_000
-ATTEMPTS = 3
+ATTEMPTS = 5
 
 Complete = Callable[[list[dict]], str]
 
@@ -70,6 +70,14 @@ def scored_requirements(gold: Gold) -> list[Requirement]:
     return [r for r in gold.requirements if r.kind in ("revised_new", "stable", "retracted")]
 
 
+def _json_object(reply: str) -> str:
+    """The JSON object in a judge reply. The judged texts are agent transcripts full of tool-call
+    instructions, and the judge sometimes wraps its answer in a code fence or prefaces it with a
+    tool-call-like line; take the first {...} span instead of requiring a bare object."""
+    start, end = reply.find("{"), reply.rfind("}")
+    return reply[start : end + 1] if start != -1 and end > start else reply
+
+
 def judge_text(
     text: str,
     kind: str,
@@ -89,9 +97,8 @@ def judge_text(
     errors: list[str] = []
     for _ in range(ATTEMPTS):
         reply = complete([{"role": "user", "content": prompt}]).strip()
-        reply = reply.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
         try:
-            raw = json.loads(reply)
+            raw = json.loads(_json_object(reply))
             labels = {r.id: raw[f"G{i}"] for i, r in enumerate(reqs, 1)}
             if all(v in LABELS for v in labels.values()):
                 return labels
