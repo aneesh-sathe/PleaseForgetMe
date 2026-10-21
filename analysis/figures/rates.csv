@@ -1,0 +1,6 @@
+arm,label,stale,stale_lo,stale_hi,forgetting,forget_lo,forget_hi
+full,Full history,0.044444444444444446,0.0,0.125,0.0,0.0,0.0
+summary,Summary,0.05405405405405406,0.0,0.18181818181818182,0.05,0.0,0.2
+truncate,Keep-first cut-off,0.65,0.0,1.0,0.0,0.0,0.0
+recent,Recent-only cut-off,0.022222222222222223,0.0,0.0625,0.0,0.0,0.0
+truncate_spec,Keep-first + list,0.075,0.0,0.1875,0.0,0.0,0.0
