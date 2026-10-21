@@ -53,10 +53,10 @@ uv run pfm sweep sweeps/pilot.yaml --dry-run            # plan + projected cost;
 ## Status (update when a phase gate passes)
 Pivot (ADR-0015 + amendment, `docs/PROPOSAL-v2.md`). Summary compression keeps requirements well;
 a cut-off that keeps the developer's first message makes the agent follow outdated rules, even when
-its own project holds the current ones (context decides: 0/49 errors when the context held only the
-current rule, 9/12 when only the outdated one). Next experiment: `sweeps/pivot-core.yaml` (full,
-summary, keep-first cut-off, recent-only cut-off, keep-first + requirements list), then scale-up and
-the workshop paper. About $26 of OpenRouter credit on hand (2026-10-19); about $15 more needed.
+its own project holds the current ones. Core experiment (30 new runs, 2026-10-21) passed the
+direction gate: keep-first 65% stale adherence vs summary 5%, list back to 7.5%, recent-only 2%
+(`docs/PROPOSAL-v2.md` §6a, `analysis/tables/pivot-core/`). Next: P4' scale-up (9 tasks, reviews
+#23-#25 first), second model; then the workshop paper.
 
 ## Stack (pinned in `pyproject.toml` / `uv.lock`)
 Python 3.13 · Harbor 0.24.0 (task runner, Docker env, verifier) · **mini-swe-agent 2.4.6 (stock

@@ -211,3 +211,13 @@ tests check which version of each requirement the final code follows.
   keep-first cut-off runs did not recover anything, so their results stand.
 - The cleaning now removes compiled files, caches and the agent's `/tmp` files (#105). It is no
   longer a main condition (ADR-0019), so the core experiment is unaffected.
+
+### 2026-10-21: The core experiment confirms the direction
+- 30 new runs on the three pilot tasks under five conditions. With the cut-off that keeps the
+  developer's first message, the agent followed outdated rules in 65% of the rule changes, against 5%
+  with a summary and 4% with the full history. Adding a list of the current requirements brought it
+  back to 7.5%; dropping the first message entirely brought it to 2%.
+- When the compressed memory held only the current rule, the agent almost never erred (2 of 64); when
+  it held the outdated one, it often did, even though its own code had the current rule.
+- The effect showed on two of the three tasks, not on the third, so the next step adds tasks rather
+  than repeats. Decision: go ahead to the scale-up and the workshop paper.
