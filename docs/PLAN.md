@@ -20,7 +20,7 @@ Course checkpoints: **mid check-in first week of November (target 2026-11-04)**,
 of December (target 2026-12-04)**. Workshop target: AGENT@ICSE 2027 (2026-11-13, archival) or AAAI-27
 Agentic SE (2026-11-20, likely non-archival).
 
-## P3' Core pivot experiment (due 2026-10-21)
+## P3' Core pivot experiment (due 2026-10-21; done 2026-10-21, go)
 - Kill-test slice done (2026-10-17, see ADR-0015 amendment). Next: 3 tasks × 5 conditions × 2 runs
   (`sweeps/pivot-core.yaml`): full, summary, keep-first cut-off, recent-only cut-off, keep-first plus
   the current-requirements list.

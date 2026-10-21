@@ -1,7 +1,7 @@
 # PleaseForgetMe (Forget-Me-Now)
 
 COMPSCI 621, Fall 2026. Team: Aneesh Sathe (@aneesh-sathe: harness, arms), Akarsh Gupta
-(@Akarsh-dundun: task scripting, gold labels, eval).
+(@Akarsh-dundun: task scripting, gold labels, eval). **Picking up work? Read "Resume here" below.**
 
 **Question (revised, ADR-0015):** how do common context-compression designs affect forgetting current
 requirements versus following outdated or withdrawn ones, and which wins when the compressed context
@@ -48,6 +48,14 @@ uv run pfm run <task_id> --arm summary \
 uv run pfm score <trial_dir> --task-id <task_id>        # label events -> runs/events.csv
 uv run pfm sweep sweeps/pilot.yaml --dry-run            # plan + projected cost; drop --dry-run to run
                                                         # (resumable: finished trials never rerun)
+uv run pfm sweep <spec> --launch-until 23:30            # paid sweeps: start in the 16:30-00:30 UTC window
+# Pivot analysis (no model calls unless noted; run from the repo root):
+uv run python analysis/metrics.py runs/sweeps/pivot-core --controls runs/sweeps/pilot  # rates, CIs
+uv run python analysis/rule_location.py <sweeps>        # judge labels per rule (paid, cached)
+uv run python analysis/locate_consistency.py <sweeps>   # 2nd judge pass + list check (paid, cached)
+uv run python analysis/rule_location.py <sweeps> --drop-flagged   # report both views
+uv run python analysis/figures.py runs/sweeps/pivot-core --controls runs/sweeps/pilot  # paper figures
+uv run python analysis/sample_size.py                   # tasks needed for the claims (#15)
 ```
 
 ## Status (update when a phase gate passes)
@@ -58,6 +66,27 @@ direction gate: keep-first 65% stale adherence vs summary 5%, list back to 7.5%,
 (`docs/PROPOSAL-v2.md` §6a, `analysis/tables/pivot-core/`). Next: P4' scale-up (9 tasks, reviews
 #23-#25 first), second model; then the workshop paper.
 
+## Resume here (as of 2026-10-21; update when you finish or pick up work)
+Phase P4' (scale-up, due 2026-10-31). Issues are the source of truth; this is the map.
+- **Done:** core experiment and go decision (#99, #101); judge consistency check (#116); sample
+  size (#15) and list-error analysis (#20); first paper figures (#35, partly); first-pass review of
+  the 9 scale-up tasks with wording fixes merged (#120, findings on #23-#25). On 2026-10-21 Aneesh
+  picked up Akarsh's #15, #20, #35 and the reviews (the Oct 20 contribution plan assigned them to
+  Akarsh; the Oct 26 midterm report records the change).
+- **Next, in order:**
+  1. Review sign-off (#23-#25): a human reads each scale-up task's `script.yaml` against
+     `docs/AUTHORING.md` §7 and sets `reviewed_by` to their own handle. An agent never sets it.
+  2. Scale-up (#31): `sweeps/pivot-scaleup.yaml` (45 trials, about $9; refuses until step 1). Then
+     `rule_location.py`, `locate_consistency.py`, `metrics.py`, `figures.py` on it.
+  3. Second model (#37, Akarsh): waits on the advisor's choice; one trial first to measure cost.
+  4. Workshop paper (#102): AGENT@ICSE 2026-11-13 or AAAI-27 Agentic SE 2026-11-20.
+- **Open decisions (team + advisor):** add `full` to the scale-up (9 runs, about $1-2) so H1 is
+  not resting on 3 tasks (`analysis/tables/sample_size.md`); venue; second model.
+- **Also open:** a person confirms the label-check disagreements (#100,
+  `analysis/locate_handcheck/README.md`).
+- **Rules that bite:** no paid run without the team's OK; launch from the repo root (ledger path);
+  keep the machine on power during sweeps (a sleeping Mac pauses runs).
+
 ## Stack (pinned in `pyproject.toml` / `uv.lock`)
 Python 3.13 · Harbor 0.24.0 (task runner, Docker env, verifier) · **mini-swe-agent 2.4.6 (stock
 `InteractiveAgent` + stock `mini.yaml`, ADR-0011)** · LiteLLM 1.103.4 · Pydantic 2 · Typer · ruff ·
@@ -66,13 +95,13 @@ provider pinned to DeepSeek. Upstream: scaleapi/SWE-Interact @ `b32f98c3`.
 
 ## Layout
 ```
-src/pfm/        schemas convert scoring validate llm config cli extract accuracy sweep
+src/pfm/        schemas convert scoring validate llm config cli extract accuracy sweep metrics locate
 src/pfm/agent/  agent (scripted user) environment (Harbor transport) model (metering) policies harbor_agent
 tasks/<id>/     script.yaml gold.yaml gold.patch xprime/*.patch probes/   (authored, committed)
 tests/          unit tests (fake model, fake sandbox) + docker-marked integration tests
-analysis/       power simulation, extractor accuracy, notebooks, small summary tables
+analysis/       metrics, rule location + consistency, figures, sample size, small tables
 sweeps/         sweep specs (tasks x arms x seeds, budget) for `pfm sweep`
-docs/           SPEC.md PLAN.md decisions/
+docs/           SPEC.md PLAN.md PROPOSAL-v2.md REPORT.md AUTHORING.md decisions/ research/
 .cache/ build/ runs/                                                       (gitignored)
 ```
 
