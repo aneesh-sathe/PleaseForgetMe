@@ -1,0 +1,25 @@
+# Scale-up (P4', #31, ADR-0019): the 9 other validated DeepSWE tasks x the four compressed
+# conditions x 1 seed (36 runs), plus one no-revision control per task (9 runs, ADR-0013).
+# Launches only after the reviews (#23-#25) set `reviewed_by`; until then the dry run refuses.
+# Core experiment: $0.126 per run on average, part list price; $0.20 is a conservative projection.
+#   uv run pfm sweep sweeps/pivot-scaleup.yaml --dry-run
+#   uv run pfm sweep sweeps/pivot-scaleup.yaml --launch-until 23:30   # in the 16:30-00:30 UTC window
+name: pivot-scaleup
+tasks:
+  - deepswe_bandit-structured-nosec-directives
+  - deepswe_cattrs-partial-structuring-recovery
+  - deepswe_fastapi-deprecation-response-headers
+  - deepswe_fastapi-implicit-head-options
+  - deepswe_httpx-deterministic-cookie-store
+  - deepswe_kombu-single-active-consumer-priority
+  - deepswe_mobly-grouped-test-barriers
+  - deepswe_pwntools-tube-multiplexing
+  - deepswe_returns-validated-error-accumulation
+arms: [summary, truncate, recent, truncate_spec]
+seeds: 1
+control: true
+parallel: 3
+budget_usd: 15.0
+est_cost_per_trial_usd: 0.2
+run_config:
+  budget_per_run_usd: 2.0
