@@ -221,3 +221,5 @@ tests check which version of each requirement the final code follows.
   it held the outdated one, it often did, even though its own code had the current rule.
 - The effect showed on two of the three tasks, not on the third, so the next step adds tasks rather
   than repeats. Decision: go ahead to the scale-up and the workshop paper.
+- Correction: the "0 of 49" in the 2026-10-17 entry counted stable rules that were kept; on rule
+  changes alone it is 0 of 15. The point stands, and the new runs replicate it (2 of 64).

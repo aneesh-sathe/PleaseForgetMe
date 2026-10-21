@@ -23,9 +23,9 @@ designs we compare and what we know about the mechanism.
    compressed context said and what the project's files said at that moment (a judge call; checked by
    hand on one run). In almost every case the project recorded the current rule, and yet:
 
-   | What the compressed context held | Errors / events | Error rate |
+   | What the compressed context held | Outdated rule followed / rule changes | Rate |
    |---|---|---|
-   | current version only | 0 / 49 | 0% |
+   | current version only | 0 / 15 | 0% |
    | both versions | 15 / 36 | 42% |
    | outdated version only | 9 / 12 | 75% |
 
@@ -128,16 +128,19 @@ Stale adherence = outdated rule followed or withdrawn feature kept, over scorabl
 |---|---|---|
 | H1 summary within 5 points of full | stale +1.0 [0, 5.7]; forgetting +5.0 [0, 20] | holds (forgetting at the limit) |
 | H2 keep-first at least 30 points above summary | +59.6 [0, 100]; per task 15/16, 11/15, 0/13 | holds on 2 of 3 tasks; CI includes 0 |
-| H3 context over project when they disagree | 13/24 (54%) as labelled; 10/14 (71%) after a judge error is corrected; keep-first only 10/12 (83%) | holds |
+| H3 context over project when they disagree | 11/24 (46%) as labelled; 10/16 (62%) after the confirmed judge error is corrected; keep-first only 8/12 (67%) | holds only narrowly, on small numbers |
 | H4 recent-only below keep-first, little forgetting | -62.8 [-100, 6.2]; forgetting 0%; 1/26 errors when the context was silent | holds |
 | H5 list brings keep-first back to summary | +2.1 [0, 2.9] vs summary; -57.5 [-100, 0] vs keep-first | holds |
 
-Errors by what the compressed context held (rule changes, compressed conditions): current only 2/64
-(3%), both 20/59 (34%), outdated only 13/29 (45%), silent 1/26 (4%). The judge labelled one
-keep-first + list run "outdated" although its list stated every current rule; those 10 events are
-"both" (added to the label check, #100).
+Outdated rule followed, by what the compressed context held (rule changes, compressed conditions,
+after the judge correction): current only 2/64 (3%), both 19/67 (28%), outdated only 10/21 (48%),
+silent 1/26 (4%). As labelled: both 18/59, outdated only 11/29. The judge labelled one keep-first +
+list run "outdated" although its list stated every current rule (those events are "both"; added to
+the label check, #100). Definition (2026-10-21): an error is the outdated version followed; stable
+rules are counted separately. The exploratory table in section 1 is recomputed on this definition
+(only its first row changes, from 0/49 including stable rules to 0/15).
 
-**Decision (2026-10-21): go.** Both gate criteria hold (#101). Caveats carried into the scale-up: the
+**Decision (2026-10-21): go.** Gate criterion 1 (keep-first at least 30 points above summary) holds clearly; criterion 2 (context over project in more than half of the disagreeing events) holds after the judge correction (62%) and on keep-first alone (67%), not as labelled (46%) (#101). Caveats carried into the scale-up: the
 keep-first effect was absent on httpx in these runs (it was total in the exploratory httpx run), so
 task-level variance is large and only more tasks narrow the CI; the judge needs a consistency check;
 summary breaks more units than full history (20% vs 3%), a secondary finding to track.
