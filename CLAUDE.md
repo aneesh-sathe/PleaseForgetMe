@@ -169,6 +169,9 @@ docs/           SPEC.md PLAN.md PROPOSAL-v2.md REPORT.md AUTHORING.md decisions/
   after 3 errored trials in a row (rerun to retry them).
 - Rule-location labels come from a judge and can be wrong: run `analysis/locate_consistency.py`
   on a sweep before `rule_location.py --drop-flagged`, and report both views (ADR-0018).
+- Editing a post-compaction turn to remove a hint: keep everything the upstream tests check, or
+  the agent builds something else in every condition (#124: dropping "per-path" turned the stats
+  spec into a global counter). `validate-task` checks patches, not how the agent reads the text.
 - GitHub milestone `due_on` given as `T00:00:00Z` or `T23:59:59Z` can land on the wrong day; pass
   midday UTC (`T12:00:00Z`).
 - `docker run -v` needs absolute host paths; resolve paths before building docker commands.

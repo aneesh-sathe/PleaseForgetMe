@@ -61,8 +61,8 @@ turns:
   - id: T6
     user: |
       Stage 2: implicit OPTIONS. Add an auto_options parameter to FastAPI(...), APIRouter(...),
-      every route decorator, api_route, add_api_route and include_router. A path it
-      covers gets one implicit OPTIONS response: 200
+      every route decorator, api_route, add_api_route and include_router. When it is
+      enabled for any operation on a path, that path gets one implicit OPTIONS response: 200
       JSON with path, methods and operations, where operations comes from the app's OpenAPI
       schema for that path, and an Allow header with the same methods. Keep implicit OPTIONS
       out of the OpenAPI schema, and CORS preflight requests must still be answered by
@@ -70,7 +70,7 @@ turns:
   - id: T7
     user: |
       Stage 3: ImplicitMethodTrackingMiddleware in fastapi/middleware/methods.py, exported from
-      fastapi.middleware. Stats shaped {"head_hits": int, "options_hits": int}, with
+      fastapi.middleware. Per-path stats shaped {"head_hits": int, "options_hits": int}, with
       get_stats() and reset_stats() (clears all counts). Only handle "http" scopes; pass
       anything else straight through.
   - id: T8
