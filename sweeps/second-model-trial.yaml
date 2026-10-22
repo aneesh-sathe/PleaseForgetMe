@@ -1,0 +1,16 @@
+# One-run cost trial for sweeps/second-model.yaml (same sweep name, so the run counts there).
+#   uv run pfm sweep sweeps/second-model-trial.yaml
+name: second-model
+tasks:
+  - deepswe_sqlite-utils-safe-import-checkpoints
+arms: [summary]
+seeds: 1
+control: false
+model: qwen/qwen3.8-27b
+provider: DeepInfra
+parallel: 3
+budget_usd: 3.0
+est_cost_per_trial_usd: 0.8
+run_config:
+  budget_per_run_usd: 3.0
+  max_context_tokens: 250000
