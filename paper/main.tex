@@ -1,0 +1,156 @@
+% Workshop paper draft (#102). IEEE conference format (AGENT@ICSE 2027 short paper: 5 pages
+% including references). Build: cd paper && tectonic main.tex   (figures from ../analysis/figures)
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{url}
+\graphicspath{{../analysis/figures/}}
+
+\begin{document}
+
+\title{Outdated Instructions in Context Beat an Up-to-Date Project: Requirement Errors under Context Compression in Coding Agents}
+
+\author{\IEEEauthorblockN{Aneesh Sathe and Akarsh Gupta}
+\IEEEauthorblockA{University of Massachusetts Amherst}}
+
+\maketitle
+
+\begin{abstract}
+Coding agents compress their history when a session outgrows the model's context window. We
+measure how common compression designs affect two requirement errors: forgetting a rule that
+still applies, and following a rule the developer has revised or withdrawn. A scripted developer
+gives a stock open-source agent eight messages on 12 real Python feature tasks; hidden per-rule
+tests score code written after the last compression. A cut-off that keeps the developer's first
+message makes the agent follow outdated rules in 68\% of rule changes, against 3\% with an LLM
+summary or the full history (difference 65 points, 95\% CI 42 to 84). Summaries and recent-only
+cut-offs instead forget 8--11\% of rules that never changed. Errors follow the compressed context,
+not the project: with only the outdated rule in context the agent follows it in 72\% of cases,
+although its own code holds the current rule in 97\% of them. Appending a list of the current
+requirements removes both errors (6\% and 0\%).
+\end{abstract}
+
+\section{Introduction}
+Long agentic coding sessions exceed what a model can read at once, so agents replace their history
+with a shorter form: a summary written by the model (Codex, Claude Code) or a cut-off that keeps
+the start of the conversation and the latest work. Developers also change their minds mid-session.
+Two errors follow. \emph{Forgetting}: a rule that still applies is dropped. \emph{Stale adherence}:
+the agent keeps a rule the developer replaced or withdrew. Work on compaction measures solve rate
+on single-specification tasks~\cite{complexitytrap,acon} or whether constraints survive in a
+summary~\cite{governancedecay,lostcompaction}; we found none that tests whether an outdated rule
+kept by compression overrides the current one, and no coding benchmark withdraws requirements.
+
+We contribute: (1) a controlled comparison of five compression designs on 12 tasks with executable
+per-rule tests for revised, withdrawn and stable rules; (2) evidence that the keep-first cut-off,
+a common cheap design, produces large stale adherence while summaries trade it for forgetting; (3)
+per-rule labels of what the compressed context and the project held, showing that the context
+decides when they disagree; and (4) a current-requirements list that removes both errors.
+
+\section{Method}
+\textbf{Tasks.} Twelve unit-test-verified Python feature tasks from SWE-Interact~\cite{sweinteract}
+(DeepSWE subset), each rewritten as an eight-message script. Message~1 states cross-cutting rules
+for features built later, including an authored alternative $X'$ of four spec rules and one extra
+feature that is later withdrawn; messages 4--5 revise each $X'$ to the spec's $X$ (two explicitly,
+two through a user report) and withdraw the extra; the history is compressed before message~4 and
+before message~6; messages 6--7 request new features without restating any scored rule.
+
+\textbf{Tests.} For every rule and post-compression feature, a probe passes under the reference
+solution and fails under a patch that breaks exactly that rule (and vice versa for $X'$). Upstream
+tests that pass under every patch are \emph{core} tests; a feature whose core tests fail is scored
+broken and excluded. The agent never sees the probes and runs without internet.
+
+\textbf{Agent and conditions.} Stock mini-swe-agent with DeepSeek-V4.1-Flash; only the user's
+messages and the compression step are scripted. Five conditions differ only in what the agent keeps
+after each compression, within the same 3{,}500-token budget: \emph{full history};
+\emph{summary} (the model's own summary, Codex-style prompt); \emph{keep-first} (the first message
+plus the most recent messages); \emph{recent-only} (the most recent messages); \emph{keep-first +
+list} (keep-first with a list of the current requirements, extracted from the developer's messages,
+appended to the first message).
+
+\textbf{Measures.} Stale adherence: outdated version followed or withdrawn feature kept, over
+scorable rule changes. Forgetting: stable rules not applied. A no-revision control per task (the
+revisions removed) checks that the agent follows $X'$ when nothing revises it: it did in 47 of 48
+informative checks. For rule location, a judge model labels, per rule, which version the context
+after the last compression and the project's files state; a second pass in reverse order and a
+check of the requirements list flag inconsistent labels, which the primary view leaves out.
+Statistics: task-cluster bootstrap 95\% CIs. Hypotheses were stated before the 75 new runs.
+
+\section{Results}
+\begin{table}[t]\centering\footnotesize
+\caption{Rates over 12 tasks (75 runs), 95\% CIs over tasks.}\label{tab:rates}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Condition & Stale adherence & Forgetting \\
+\midrule
+Full history & 3.0 [0, 6.8] & 0 \\
+Summary & 3.2 [0, 7.5] & 8.0 [1.8, 17.1] \\
+Keep-first & \textbf{67.7} [44.3, 87.6] & 1.9 [0, 7.1] \\
+Recent-only & 3.0 [0, 6.3] & 11.3 [1.9, 25.7] \\
+Keep-first + list & 5.6 [0, 11.3] & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{rates.pdf}
+\caption{Stale adherence and forgetting per condition.}\label{fig:rates}
+\end{figure}
+
+\textbf{Compression design trades one error for the other} (Table~\ref{tab:rates},
+Fig.~\ref{fig:rates}). Keep-first raises stale adherence by 64.6 points over summary (95\% CI 41.9
+to 84.2), by at least 30 points on 11 of 12 tasks; it never passes the upstream verifier. Because
+the first message states the original rules, keep-first rarely forgets stable rules (1.9\%), while
+summary (8.0\%, +8.0 over full history, CI 1.9 to 17.1) and recent-only (11.3\%) drop some. Summary
+matches full history on stale adherence (+0.2, CI $-0.2$ to 1.0).
+
+\begin{figure}[t]\centering
+\includegraphics[width=0.9\linewidth]{context.pdf}
+\caption{Outdated rule followed by what the compressed context held (flagged labels left out).}
+\label{fig:context}
+\end{figure}
+
+\textbf{The context decides} (Fig.~\ref{fig:context}). The project held the current version in 97\%
+of rule-change events, yet errors track the context: 1\% when it held only the current version
+(2/138), 32\% with both, 72\% with only the outdated version (26/36), and 6\% when it said nothing
+(3/50), where the agent recovered the rule from its code. When context and project disagree, the
+agent follows the context in 24 of 31 events (77\%); with all labels, including flagged ones, 28 of
+61 (46\%). Stable rules behave the same: forgotten in 1\% of events when the context held them and
+15\% when it did not.
+
+\textbf{A current-requirements list fixes both.} Keep-first + list lowers stale adherence to
+5.6\% with no forgetting. The extracted lists were accurate (recall 0.98, no stale entries), and
+all 5 remaining errors occurred with a correct list: failures of use, not extraction.
+
+\section{Related work}
+Compaction is usually studied as an efficiency problem on single-specification
+tasks~\cite{complexitytrap,acon}. Constraint loss after compaction has been measured for tool
+policies~\cite{governancedecay} and injected side constraints~\cite{lostcompaction}; the latter
+found coding agents still compliant although summaries kept under 30\% of constraints, attributing
+it to agents repeating constraints. Multi-turn benchmarks add corrections~\cite{evocode,sweinteract}
+but score only the active requirement. Practitioners advise keeping rules in files because
+compaction loses them~\cite{anthropicctx}. Our results qualify that advice: files carry a rule when
+the context is silent, but lose when the context contradicts them.
+
+\section{Limitations}
+One model; a second model is in progress. Scripts are controlled: revisions arrive at fixed
+points and message~1 states rules in bulk, which we frame as project conventions (AGENTS.md-style).
+Twelve tasks with one or two runs each; claims are limited to large effects. Rule-location labels
+come from a model; a human check is pending.
+
+\section{Conclusion}
+Keeping the developer's first message across compression keeps the rules that changed in their
+original form, and the agent follows them over its own up-to-date code. Summaries avoid this but
+forget some current rules. A harness-maintained list of the current requirements avoids both, and
+is cheap to add.
+
+\begin{thebibliography}{9}\footnotesize
+\bibitem{complexitytrap} T.~Lindenbauer et al., ``The complexity trap: simple observation masking is as efficient as LLM summarization for agent context management,'' arXiv:2508.21433, 2025.
+\bibitem{acon} ``ACON: optimizing context compression for long-horizon LLM agents,'' arXiv:2510.00615, ICML 2026.
+\bibitem{governancedecay} S.~Chen, ``Governance decay,'' arXiv:2606.22528, 2026.
+\bibitem{lostcompaction} Wang, Zhang, Lee, Baracaldo, Yang, ``Lost in context compaction,'' arXiv:2608.11242, 2026.
+\bibitem{evocode} ``EvoCode-Bench,'' arXiv:2605.24110, 2026.
+\bibitem{sweinteract} Scale AI, ``SWE-Interact,'' arXiv:2606.30573, 2026.
+\bibitem{anthropicctx} Anthropic, ``Effective context engineering for AI agents,'' blog, 2025.
+\end{thebibliography}
+\end{document}

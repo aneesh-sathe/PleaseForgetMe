@@ -170,18 +170,19 @@ summary breaks more units than full history (20% vs 3%), a secondary finding to 
 
 | Condition | Stale adherence | Forgetting |
 |---|---|---|
-| Full history | 3.1% | 0% |
-| Summary | 3.3% | 8.2% |
-| Keep-first cut-off | 67.0% | 2.0% |
+| Full history | 3.0% | 0% |
+| Summary | 3.2% | 8.0% |
+| Keep-first cut-off | 67.7% | 1.9% |
 | Recent-only cut-off | 3.0% | 11.3% |
-| Keep-first + list | 5.7% | 0% |
+| Keep-first + list | 5.6% | 0% |
 
-H2 +63.8 points [41.1, 83.5], keep-first at least 30 points above summary on 11 of 12 tasks; H1
-holds for stale adherence (+0.2 [-0.2, 1.0]) but summary forgets more (+8.2 [1.9, 17.5]); H4 holds
-for stale adherence, recent-only forgets 11.3%; H5 holds (list vs summary +2.5 [0, 5.4]). Context
-labels, flagged dropped (primary): current only 2/138, both 30/96, outdated only 26/36 (72%), silent
+H2 +64.6 points [41.9, 84.2], keep-first at least 30 points above summary on 11 of 12 tasks; H1
+holds for stale adherence (+0.2 [-0.2, 1.0]) but summary forgets more (+8.0 [1.9, 17.1]); H4 holds
+for stale adherence, recent-only forgets 11.3%; H5 holds (list vs summary +2.4 [0, 5.3]). Context
+labels, flagged dropped (primary): current only 2/138, both 32/100, outdated only 26/36 (72%), silent
 3/50; H3 24/31 (77%); all labels: 28/61 (46%). Controls: X' followed in 47 of 48 informative checks.
-Write-up: `docs/report/report.tex`.
+Write-up: `docs/report/report.tex`. Numbers rescored on 2026-10-22 after #127 (fastapi-deprecation's
+middleware core set); keep-first moved from 67.0% to 67.7%.
 
 Total spend: about $37 of the $150 cap, about $25 of it on test providers before the project's
 provider was funded.

@@ -73,13 +73,12 @@ Phase P4' (scale-up, due 2026-10-31). Issues are the source of truth; this is th
   size (#15) and list-error analysis (#20); first paper figures (#35, partly); first-pass review of
   the 9 scale-up tasks with wording fixes merged (#120, findings on #23-#25); all 9 signed off
   by Aneesh (`reviewed_by`, 2026-10-21), so 12 tasks are reviewed. On 2026-10-21 Aneesh
-  picked up Akarsh's #15, #20, #35 and the reviews (the Oct 20 contribution plan assigned them to
-  Akarsh; the Oct 26 midterm report records the change).
+  picked up Akarsh's #15, #20, #35 and the reviews, and on 2026-10-22 all remaining issues (#35, #37); the
+  Oct 20 contribution plan assigned them to Akarsh, and the Oct 26 midterm report records the change.
 - **Next, in order:**
-  1. Second model (#37, Akarsh): waits on the advisor's choice; one trial first to measure cost.
-  2. Workshop paper (#102): AGENT@ICSE 2026-11-13 or AAAI-27 Agentic SE 2026-11-20; start from
-     `docs/report/report.tex` (progress report, 2026-10-22).
-  3. fastapi-deprecation core-test gap (#127) before any rerun of that task.
+  1. Second model (#37): waits on the advisor's choice; one trial first to measure cost.
+  2. Workshop paper (#102): AGENT@ICSE 2026-11-13 or AAAI-27 Agentic SE 2026-11-20; first draft in
+     `paper/main.tex` (IEEE, 2 of 5 pages), long form in `docs/report/report.tex`.
   Task sign-off (`reviewed_by`) is always a human's own handle; an agent never sets it alone.
 - **Open decisions (team + advisor):** venue; second model; paper framing.
 - **Also open:** a person confirms the label-check disagreements (#100,
@@ -101,7 +100,8 @@ tasks/<id>/     script.yaml gold.yaml gold.patch xprime/*.patch probes/   (autho
 tests/          unit tests (fake model, fake sandbox) + docker-marked integration tests
 analysis/       metrics, rule location + consistency, figures, sample size, small tables
 sweeps/         sweep specs (tasks x arms x seeds, budget) for `pfm sweep`
-docs/           SPEC.md PLAN.md PROPOSAL-v2.md REPORT.md AUTHORING.md decisions/ research/
+docs/           SPEC.md PLAN.md PROPOSAL-v2.md REPORT.md AUTHORING.md decisions/ research/ report/
+paper/          workshop paper draft (main.tex; build with tectonic)
 .cache/ build/ runs/                                                       (gitignored)
 ```
 

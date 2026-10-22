@@ -36,12 +36,12 @@ gives a stock open-source coding agent (mini-swe-agent with DeepSeek-V4.1-Flash)
 real Python feature tasks: rules first, then revisions and withdrawals, then new features that
 hidden per-rule tests check after the last compression. A pilot showed that LLM summaries keep
 requirements well, so we pivoted to compare compression designs. Across 12 tasks and 75 new runs, a cut-off that keeps the
-developer's first message makes the agent follow outdated or withdrawn rules in 67\% of rule
-changes (summary: 3\%; difference 64 points, 95\% CI 41 to 84); summaries and recent-only cut-offs
-instead forget about 8--11\% of stable rules. Errors track what the compressed context says, not
+developer's first message makes the agent follow outdated or withdrawn rules in 68\% of rule
+changes (summary: 3\%; difference 65 points, 95\% CI 42 to 84); summaries and recent-only cut-offs
+instead forget 8--11\% of stable rules. Errors track what the compressed context says, not
 the project: when the context held only the current rule the agent erred in 1\% of rule changes,
 when it held only the outdated one in 72\%, although its own code almost always held the current
-rule. Appending a harness-maintained list of current requirements removes both errors (5.7\%
+rule. Appending a harness-maintained list of current requirements removes both errors (5.6\%
 stale, 0\% forgetting).
 \end{abstract}
 
@@ -215,11 +215,11 @@ control checks.
 \toprule
 Condition & Stale adherence & Forgetting & Broken units & Upstream tests pass \\
 \midrule
-Full history & 3.1\% [0, 6.9] & 0\% & 6.1\% & 53\% \\
-Summary & 3.3\% [0, 7.7] & 8.2\% [1.9, 17.1] & 11.0\% & 27\% \\
-Keep-first cut-off & \textbf{67.0\%} [43.4, 87.1] & 2.0\% [0, 7.3] & 9.2\% & 0\% \\
+Full history & 3.0\% [0, 6.8] & 0\% & 4.3\% & 53\% \\
+Summary & 3.2\% [0, 7.5] & 8.0\% [1.8, 17.1] & 9.2\% & 27\% \\
+Keep-first cut-off & \textbf{67.7\%} [44.3, 87.6] & 1.9\% [0, 7.1] & 7.4\% & 0\% \\
 Recent-only cut-off & 3.0\% [0, 6.3] & 11.3\% [1.9, 25.7] & 4.3\% & 47\% \\
-Keep-first + list & 5.7\% [0, 11.5] & 0\% & 16.0\% & 47\% \\
+Keep-first + list & 5.6\% [0, 11.3] & 0\% & 14.1\% & 47\% \\
 \bottomrule
 \end{tabular}
 \caption{Rates per condition over 12 tasks, task-cluster bootstrap 95\% CIs. Stale adherence:
@@ -235,12 +235,12 @@ Upstream tests: the benchmark's own verifier, which checks the final spec.}
 \label{fig:rates}
 \end{figure}
 
-The keep-first cut-off is the only design with a large stale-adherence effect: 63.8 points above
-summary (95\% CI 41.1 to 83.5), and at least 30 points above it on 11 of 12 tasks (the exception,
+The keep-first cut-off is the only design with a large stale-adherence effect: 64.6 points above
+summary (95\% CI 41.9 to 84.2), and at least 30 points above it on 11 of 12 tasks (the exception,
 httpx-streaming, showed no effect in any run). Because the first message states the original rules,
-keep-first barely forgets stable rules (2.0\%), while summary (8.2\%) and recent-only (11.3\%) lose
+keep-first barely forgets stable rules (1.9\%), while summary (8.0\%) and recent-only (11.3\%) lose
 some. Summary matches full history on stale adherence (+0.2 points, CI $-0.2$ to 1.0) but forgets
-more (+8.2, CI 1.9 to 17.5). The original proposal's trade-off thus appears, but across compression
+more (+8.0, CI 1.9 to 17.1). The original proposal's trade-off thus appears, but across compression
 designs rather than across summary-based memory policies: keeping old text keeps outdated rules;
 dropping it loses some current ones. Keep-first never passes the upstream verifier, which checks the
 final spec; full history, recent-only and the list condition pass it in about half the runs.
@@ -251,13 +251,13 @@ final spec; full history, recent-only and the list condition pass it in about ha
 Hypothesis & Comparison & Difference [95\% CI] & Verdict \\
 \midrule
 H1 & summary $-$ full, stale & +0.2 [$-0.2$, 1.0] & holds \\
-   & summary $-$ full, forgetting & +8.2 [1.9, 17.5] & fails \\
-H2 & keep-first $-$ summary, stale & +63.8 [41.1, 83.5] & holds \\
+   & summary $-$ full, forgetting & +8.0 [1.9, 17.1] & fails \\
+H2 & keep-first $-$ summary, stale & +64.6 [41.9, 84.2] & holds \\
 H3 & context over project when they disagree & 24/31 (77\%) & holds in the primary view; 28/61 (46\%) as labelled \\
-H4 & recent $-$ keep-first, stale & $-64.0$ [$-85.4$, $-38.8$] & holds \\
+H4 & recent $-$ keep-first, stale & $-64.7$ [$-85.9$, $-39.2$] & holds \\
    & recent-only forgetting & 11.3\% & ``little forgetting'' fails \\
-H5 & list $-$ summary, stale & +2.5 [0, 5.4] & holds \\
-   & list $-$ keep-first, stale & $-61.3$ [$-80.3$, $-39.5$] & \\
+H5 & list $-$ summary, stale & +2.4 [0, 5.3] & holds \\
+   & list $-$ keep-first, stale & $-62.1$ [$-80.9$, $-40.5$] & \\
 \bottomrule
 \end{tabularx}
 \caption{Pre-stated hypotheses (PROPOSAL-v2 \S4) against the 12-task data.}
@@ -272,7 +272,7 @@ What the compressed context held & \multicolumn{2}{c}{Flagged labels dropped (pr
  & events & outdated followed & events & outdated followed \\
 \midrule
 Current version only & 138 & 2 (1\%) & 142 & 2 (1\%) \\
-Both versions & 96 & 30 (31\%) & 122 & 36 (30\%) \\
+Both versions & 100 & 32 (32\%) & 128 & 38 (30\%) \\
 Outdated version only & 36 & 26 (72\%) & 69 & 31 (45\%) \\
 Neither (silent) & 50 & 3 (6\%) & 52 & 3 (6\%) \\
 \bottomrule
@@ -292,7 +292,7 @@ Errors follow the context (Table~\ref{tab:context}, Figure~\ref{fig:context}). W
 current version in context the agent almost never errs; with only the outdated version it follows
 it in 72\% of events, although its own code and tests held the current rule. When the context is
 silent about a rule, the agent recovers it from the project and errs in 6\% (RQ3). Stable rules
-behave the same way: forgotten in 2 of 144 events when the context held them and 7 of 48 (15\%)
+behave the same way: forgotten in 2 of 147 events when the context held them and 7 of 48 (15\%)
 when it did not. The as-labelled view is weaker for the outdated-only cell (45\%) because many of
 its labels were flagged: chiefly list-condition contexts the judge marked ``outdated'' although
 the list stated the current rule, where the agent was mostly right. The flagged-dropped view was
@@ -300,11 +300,13 @@ declared primary before the scale-up; both views are reported.
 
 \subsection{RQ4: a current-requirements list fixes both errors}
 The list condition keeps the first message but appends the extracted current requirements. Stale
-adherence falls from 67.0\% to 5.7\% and forgetting is 0\%. The lists were accurate (core
-extractions: recall 0.98, no stale leak, precision 1.00), and in 90 of 91 scored rule changes the
+adherence falls from 67.7\% to 5.6\% and forgetting is 0\%. The lists were accurate (core
+extractions: recall 0.98, no stale leak, precision 1.00), and in 92 of 93 scored rule changes the
 judged list stated the current rule; all 5 remaining errors happened with a correct list, so they
-are failures of use, not extraction. The list condition breaks more units (16\%), which we have
-not yet explained.
+are failures of use, not extraction. The list condition breaks more units (14\% vs 4--9\%), but the
+difference is not distinguishable from zero (list $-$ full: +9.8 points, CI $-2.4$ to 25.8) and is
+concentrated in edge-case bugs on two tasks (httpx-streaming's JSON-sequence parsing, one
+fastapi-head run).
 
 
 \section{Engineering issues found and fixed}

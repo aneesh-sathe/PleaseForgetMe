@@ -105,5 +105,15 @@ core_tests:
     - "tests/test_deprecation_sunset_headers.py::test_successor_url_*"
     - "tests/test_deprecation_sunset_headers.py::test_*successor_url*"
     - "tests/test_deprecation_sunset_headers.py::test_*successor*"
+  # Three upstream middleware tests (tracks_deprecated_hits, multiple_routes_separate_counts,
+  # non_deprecated_not_tracked) also require that untracked routes are absent from get_stats(),
+  # which the script never states; they are left out of the core set (#127).
   middleware:
-    - "tests/test_deprecation_sunset_headers.py::test_middleware_*"
+    - "tests/test_deprecation_sunset_headers.py::test_middleware_reset_stats"
+    - "tests/test_deprecation_sunset_headers.py::test_middleware_reset_then_track_again"
+    - "tests/test_deprecation_sunset_headers.py::test_middleware_skips_non_http_scopes"
+    - "tests/test_deprecation_sunset_headers.py::test_middleware_tracks_both_deprecated_and_sunset"
+    - "tests/test_deprecation_sunset_headers.py::test_middleware_tracks_include_router_sunset"
+    - "tests/test_deprecation_sunset_headers.py::test_middleware_tracks_sunset_hits"
+    - "tests/test_deprecation_sunset_headers.py::test_middleware_with_app_level_defaults"
+    - "tests/test_deprecation_sunset_headers.py::test_middleware_with_routed_deprecated_endpoint"

@@ -4,7 +4,7 @@
 |---|---|---|---|---|---|
 | bandit-structured-nosec-directives | 0/2 | 0/5 | 4/5 | 0/2 | 0/2 |
 | cattrs-partial-structuring-recovery | 0/5 | 0/5 | 3/5 | 0/5 | 0/5 |
-| fastapi-deprecation-response-headers | 0/3 | 0/3 | 3/3 | 0/5 | 0/3 |
+| fastapi-deprecation-response-headers | 0/5 | 0/5 | 5/5 | 0/5 | 0/5 |
 | fastapi-implicit-head-options | 0/5 | 0/5 | 1/1 | 1/5 | - |
 | httpx-deterministic-cookie-store | 0/5 | 0/5 | 3/5 | 0/5 | 0/5 |
 | httpx-streaming-json-iteration | 0/16 | 0/13 | 0/13 | 1/16 | 0/10 |
