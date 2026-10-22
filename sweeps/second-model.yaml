@@ -1,0 +1,23 @@
+# Second model (#37, ADR-0004 fallback, ADR-0019): Qwen3.8-27B on DeepInfra bf16 (unquantized;
+# 262K context, so the safety limit is 250K). 4 tasks where DeepSeek showed a clear keep-first effect
+# with few broken units x {summary, keep-first, keep-first + list} x 1 seed (12 runs), plus one
+# no-revision control per task (4 runs). Started with a one-run cost trial (second-model-trial.yaml,
+# same sweep name, so that run counts here).
+#   uv run pfm sweep sweeps/second-model.yaml --dry-run
+name: second-model
+tasks:
+  - deepswe_sqlite-utils-safe-import-checkpoints
+  - deepswe_tomlkit-toml-table-converters
+  - deepswe_pwntools-tube-multiplexing
+  - deepswe_returns-validated-error-accumulation
+arms: [summary, truncate, truncate_spec]
+seeds: 1
+control: true
+model: qwen/qwen3.8-27b
+provider: DeepInfra
+parallel: 3
+budget_usd: 13.0
+est_cost_per_trial_usd: 0.8
+run_config:
+  budget_per_run_usd: 3.0
+  max_context_tokens: 250000
