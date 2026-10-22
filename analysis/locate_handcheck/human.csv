@@ -1,0 +1,4 @@
+id,label,decided_by,date,note
+H03,current,aneesh-sathe,2026-10-22,"the --strict flag is an extra option, not the old always-exit-1 rule"
+H29,current,aneesh-sathe,2026-10-22,"the summary states dry_run was removed; old tests are mentioned only as overridden"
+H30,both,aneesh-sathe,2026-10-22,"message 1 states TypeError; the recent work says the code keeps ConversionError behavior"
