@@ -223,3 +223,13 @@ tests check which version of each requirement the final code follows.
   than repeats. Decision: go ahead to the scale-up and the workshop paper.
 - Correction: the "0 of 49" in the 2026-10-17 entry counted stable rules that were kept; on rule
   changes alone it is 0 of 15. The point stands, and the new runs replicate it (2 of 64).
+
+### 2026-10-22: Twelve tasks confirm it, and show a trade-off
+- Across 12 tasks, the cut-off that keeps the first message made the agent follow outdated rules in
+  67% of rule changes, against 3% with a summary or the full history. A list of current
+  requirements brought it to 6% with nothing forgotten.
+- Summaries and recent-only cut-offs avoid outdated rules but forget some rules that never changed
+  (8-11%): each design trades one error for the other, and the list avoids both.
+- Errors follow what the compressed memory says: 1% when it held only the current rule, 72% when it
+  held only the outdated one, although the code held the current rule in 97% of cases.
+- Progress report: `docs/report/report.tex`.

@@ -166,6 +166,23 @@ keep-first effect was absent on httpx in these runs (it was total in the explora
 task-level variance is large and only more tasks narrow the CI; the judge needs a consistency check;
 summary breaks more units than full history (20% vs 3%), a secondary finding to track.
 
+### 6b. Scale-up (2026-10-21/22): 12 tasks, 75 main runs (`analysis/tables/pivot-all/`)
+
+| Condition | Stale adherence | Forgetting |
+|---|---|---|
+| Full history | 3.1% | 0% |
+| Summary | 3.3% | 8.2% |
+| Keep-first cut-off | 67.0% | 2.0% |
+| Recent-only cut-off | 3.0% | 11.3% |
+| Keep-first + list | 5.7% | 0% |
+
+H2 +63.8 points [41.1, 83.5], keep-first at least 30 points above summary on 11 of 12 tasks; H1
+holds for stale adherence (+0.2 [-0.2, 1.0]) but summary forgets more (+8.2 [1.9, 17.5]); H4 holds
+for stale adherence, recent-only forgets 11.3%; H5 holds (list vs summary +2.5 [0, 5.4]). Context
+labels, flagged dropped (primary): current only 2/138, both 30/96, outdated only 26/36 (72%), silent
+3/50; H3 24/31 (77%); all labels: 28/61 (46%). Controls: X' followed in 47 of 48 informative checks.
+Write-up: `docs/report/report.tex`.
+
 Total spend: about $37 of the $150 cap, about $25 of it on test providers before the project's
 provider was funded.
 
