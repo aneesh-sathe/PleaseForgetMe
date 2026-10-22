@@ -1,0 +1,6 @@
+arm,baseline,tasks,arm_resolved,baseline_resolved,only_arm,only_baseline,p_value
+summary,full,12,3,7,0,4,0.125
+truncate,summary,12,0,3,0,3,0.25
+recent,truncate,12,6,0,6,0,0.03125
+truncate_spec,truncate,12,5,0,5,0,0.0625
+truncate_spec,summary,12,5,3,4,2,0.6875
