@@ -8,7 +8,7 @@ labels; `judge.csv` holds them.
 **Rater.** Claude (the coding agent working on this repo, not the judge model), labelling blind to
 `judge.csv` from the full context text and from targeted reads of the snapshot, with a reason per
 label (`rater.csv`). This is a second, independent rater, not yet the human check ADR-0018 asks
-for: a person should confirm the three disagreements and a few agreements before claims.
+for: a person adjudicates the disagreements.
 
 **Result (2026-10-19).**
 
@@ -34,3 +34,10 @@ No label class with three or more items is below 80%. The disagreements are bord
 - For withdrawn features, "not implemented anywhere" can be read as `current` or `absent`; both
   raters chose `current` here (H08, H28). The prompt should say which.
 - Labels from the core runs are added when they finish.
+
+**Human adjudication (2026-10-22, `human.csv`).** Aneesh Sathe ruled on the three disagreements and
+sided with the second rater each time: H03 `current`, H29 `current`, H30 `both`. Against these
+rulings the judge is right on 27 of 30 labels (90%) and on 29 of 30 for the analysis variable
+(current rule present or not). The 27 agreements were not separately re-checked by a person. Labels
+from the core and scale-up runs are covered by the consistency check (#116) rather than by a larger
+hand sample; the primary results leave out every label that check flags.
