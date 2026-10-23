@@ -1,6 +1,6 @@
 # 0004 Model: DeepSeek-V4.1-Flash on a pinned provider
 
-Status: accepted (2026-10-07). Deviation from the proposal (GPT-5.6 Sol).
+Status: accepted (2026-10-07), amended by ADR-0020 (dated snapshot). Deviation from the proposal (GPT-5.6 Sol).
 
 ## Context
 Budget is about $150 total. Cost is dominated by re-sending context each agent step, so cached-input

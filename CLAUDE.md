@@ -89,7 +89,7 @@ Phase P4' (scale-up, due 2026-10-31). Issues are the source of truth; this is th
 ## Stack (pinned in `pyproject.toml` / `uv.lock`)
 Python 3.13 · Harbor 0.24.0 (task runner, Docker env, verifier) · **mini-swe-agent 2.4.6 (stock
 `InteractiveAgent` + stock `mini.yaml`, ADR-0011)** · LiteLLM 1.103.4 · Pydantic 2 · Typer · ruff ·
-pyright · pytest. Model: `deepseek/deepseek-v4.1-flash` via OpenRouter,
+pyright · pytest. Model: `deepseek/deepseek-v4.1-flash-1017` (dated snapshot, ADR-0020) via OpenRouter,
 provider pinned to DeepSeek. Upstream: scaleapi/SWE-Interact @ `b32f98c3`.
 
 ## Layout
@@ -174,6 +174,11 @@ paper/          workshop paper draft (main.tex; build with tectonic)
 - Providers reserve the request's output budget inside the context window (DeepInfra Qwen3.8-27B:
   65,536 of 262,144), so `max_context_tokens` must be window minus that reservation, or requests
   are refused mid-run instead of compacting.
+- OpenRouter can route a model id to a newer snapshot without notice (`deepseek-v4.1-flash` served
+  `-1017` from 2026-10-19 on; ADR-0020). Request dated ids; the ledger's `served_model` and the
+  `ModelMismatch` stop catch a change.
+- An OpenRouter account that blocks providers which may train on paid prompts filters out
+  DeepSeek's endpoint: 404 "No endpoints found ... Paid model training violation (account settings)".
 - GitHub milestone `due_on` given as `T00:00:00Z` or `T23:59:59Z` can land on the wrong day; pass
   midday UTC (`T12:00:00Z`).
 - `docker run -v` needs absolute host paths; resolve paths before building docker commands.

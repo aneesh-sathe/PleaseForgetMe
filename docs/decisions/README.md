@@ -24,3 +24,4 @@ One file per decision: Context, Decision, Alternatives, Consequences. Status is 
 | 0017 | Cut-off conditions: keep-first, recent-only, keep-first + list | accepted |
 | 0018 | Rule location: workspace snapshots and a judge, checked by hand | accepted |
 | 0019 | Scope after the pivot: tasks, conditions, run sets, budget | accepted |
+| 0020 | Model snapshot: pin the dated DeepSeek id; check the served model | accepted |
