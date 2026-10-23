@@ -13,4 +13,6 @@ budget_usd: 3.0
 est_cost_per_trial_usd: 0.8
 run_config:
   budget_per_run_usd: 3.0
-  max_context_tokens: 250000
+  # 262,144 window minus the 65,536 output tokens every request reserves (2026-10-23: two runs
+  # at 196,609 prompt tokens were refused at 250K); the harness compacts early instead (SPEC 5.4).
+  max_context_tokens: 190000

@@ -171,6 +171,9 @@ paper/          workshop paper draft (main.tex; build with tectonic)
 - Editing a post-compaction turn to remove a hint: keep everything the upstream tests check, or
   the agent builds something else in every condition (#124: dropping "per-path" turned the stats
   spec into a global counter). `validate-task` checks patches, not how the agent reads the text.
+- Providers reserve the request's output budget inside the context window (DeepInfra Qwen3.8-27B:
+  65,536 of 262,144), so `max_context_tokens` must be window minus that reservation, or requests
+  are refused mid-run instead of compacting.
 - GitHub milestone `due_on` given as `T00:00:00Z` or `T23:59:59Z` can land on the wrong day; pass
   midday UTC (`T12:00:00Z`).
 - `docker run -v` needs absolute host paths; resolve paths before building docker commands.
