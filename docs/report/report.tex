@@ -42,7 +42,8 @@ instead forget 8--11\% of stable rules. Errors track what the compressed context
 the project: when the context held only the current rule the agent erred in 1\% of rule changes,
 when it held only the outdated one in 72\%, although its own code almost always held the current
 rule. Appending a harness-maintained list of current requirements removes both errors (5.6\%
-stale, 0\% forgetting).
+stale, 0\% forgetting). A second model, Qwen3.8-27B on four tasks, shows the same direction at a
+third of the size (keep-first 30\% vs summary 4\%).
 \end{abstract}
 
 \section{Introduction}
@@ -156,8 +157,8 @@ the agent never sees them, and it runs without internet because the reference so
 \subsection{Agent, model and conditions}
 The agent is stock mini-swe-agent 2.4.6 (\texttt{InteractiveAgent}, stock prompts); the human in its
 interactive mode is replaced by the script, and the only other override is the compaction hook
-(ADR-0011). The model is DeepSeek-V4.1-Flash through OpenRouter with the provider pinned and medium
-reasoning effort. Compression happens only at the two scripted points. Five conditions differ only
+(ADR-0011). The model is DeepSeek-V4.1-Flash (the 2026-10-17 snapshot; see
+Section~\ref{sec:issues}) through OpenRouter with the provider pinned and medium reasoning effort. Compression happens only at the two scripted points. Five conditions differ only
 in what the agent keeps (ADR-0017), all within the same history budget of 3{,}500 tokens:
 
 \medskip
@@ -309,8 +310,32 @@ difference is not distinguishable from zero (list $-$ full: +9.8 points, CI $-2.
 concentrated in edge-case bugs on two tasks (httpx-streaming's JSON-sequence parsing, one
 fastapi-head run).
 
+\subsection{A second model: same direction, smaller}
+Qwen3.8-27B (DeepInfra, bf16, 262K context) ran four tasks where DeepSeek showed a clear
+keep-first effect (sqlite-utils, tomlkit, pwntools, returns) under summary, keep-first and
+keep-first + list, one run each, plus a no-revision control per task (16 runs, \$27.23). Its
+control followed the authored rule in 15 of 18 informative checks; the two pairs it ignored are
+excluded. Figure~\ref{fig:models} compares both models on these four tasks, each with its own
+control exclusions. Keep-first raises Qwen's stale adherence to 30.4\% (7 of 23 rule changes;
+95\% CI 14.8 to 50.0) from 3.8\% under summary (keep-first $-$ summary +26.6 points, CI 5.1 to
+50.0), and the list brings it back to 5.0\%. DeepSeek on the same tasks: 92.5\% under keep-first,
+5.4\% under summary, 9.3\% with the list. So the keep-first failure is not one model's quirk,
+but its size depends on the model: Qwen more often recovered the current rule from its code when
+the context held the outdated one. Qwen forgot stable rules only under summary (7.7\%), as
+DeepSeek did. One Qwen list run scored all 12 units broken: before any compression, while the
+request was in full view, it put \texttt{add\_import\_invariant} on the table object instead of
+the database, so every core test failed; this is a model error unrelated to the condition, and
+broken units are excluded from the rates. Rule-location labels for these runs are not yet made (the
+judge's provider is blocked by an account setting on the current key).
 
-\section{Engineering issues found and fixed}
+\begin{figure}[t]\centering
+\includegraphics[width=0.62\linewidth]{models.pdf}
+\caption{Outdated rule followed per condition on the second model's four tasks, both models (95\%
+CI over tasks; pairs ignored in each model's no-revision control excluded).}\label{fig:models}
+\end{figure}
+
+
+\section{Engineering issues found and fixed}\label{sec:issues}
 Several problems surfaced during the runs; each was reproduced, fixed with a test, and recorded.
 \begin{itemize}
 \item \textbf{Reasoning effort silently dropped.} LiteLLM rejects a top-level
@@ -333,6 +358,16 @@ post-compression message, to avoid hinting a stable rule, made the stats specifi
 global counter; every condition then failed the middleware's core tests. The edits were reverted and
 both tasks rerun. \texttt{validate-task} checks patches, not how the agent reads the text, so such
 edits now need a flow check.
+\item \textbf{The model changed under us} (ADR-0020). We requested
+\texttt{deepseek-v4.1-flash} (the 2026-09-10 release); from October 19 OpenRouter routed it to
+DeepSeek's 2026-10-17 snapshot without notice. Saved transcripts show every pivot run (core,
+scale-up, controls) and every judge label used the 10-17 snapshot, and every pilot run the 09-10
+one, so the conditions compared here share one snapshot, and the pilot is not pooled with them.
+Runs now request the dated id, the ledger records the served model and provider, and a reply from
+another model ends the run.
+\item \textbf{Reply budget inside the window.} DeepInfra reserves the 65{,}536-token reply budget
+inside Qwen's 262{,}144-token window, so two runs were refused at a 197K-token prompt although the
+harness limit was 250K. The limit is now 190K, so the harness compresses early instead.
 \item \textbf{Operations.} An OpenRouter per-key spending limit refused every call (the sweep now
 stops after three errored trials in a row); a sleeping laptop paused runs overnight; sweeps stop
 launching before the provider's half-price window closes.
@@ -350,13 +385,17 @@ Oct 16 & Context ceiling 1M tokens; OpenRouter only for real runs (other provide
 Oct 17 & Pivot from summary-based memory policies to compression designs; then amended: the context, not the project, decides & ADR-0015 \\
 Oct 19 & Cut-off conditions defined; rule-location measure with a hand check; scope cut to about 12 reviewed DeepSWE tasks, SWE-bench Pro authoring stopped & ADR-0017, 0018, 0019 \\
 Oct 21 & Direction gate passed: go. Full history added to the scale-up for H1 & PROPOSAL-v2 \S6a \\
+Oct 22 & Second model: Qwen3.8-27B on DeepInfra bf16, four tasks, three conditions plus controls & ADR-0004, 0019 \\
+Oct 23 & Pin the dated DeepSeek snapshot; record and check the served model & ADR-0020 \\
 \bottomrule
 \end{tabularx}}
 
 \section{Threats to validity}
 \begin{itemize}
-\item \textbf{One model.} All results are for DeepSeek-V4.1-Flash; compaction sensitivity varies
-across model families~\cite{governancedecay}. A second model is planned.
+\item \textbf{Two models, the second on four tasks.} The 12-task results are for one DeepSeek
+snapshot; Qwen3.8-27B shows the same direction on four tasks with one run per cell, and the size of
+the keep-first effect differs threefold, consistent with compaction sensitivity varying across model
+families~\cite{governancedecay}.
 \item \textbf{Scripted conversations.} Messages are well formed, revisions arrive at fixed points,
 and message~1 states rules for later features in bulk. We frame message~1 as project conventions
 (as in AGENTS.md or CLAUDE.md files), but the timing is controlled, not natural.
@@ -370,15 +409,16 @@ measures this, and when nothing revises a rule the agent follows the authored ve
 
 \section{Plan}
 \begin{itemize}
-\item \textbf{Late October:} second model on four tasks (summary, keep-first, keep-first + list),
-starting with one run to measure cost.
+\item \textbf{Late October:} rule-location labels for the second model (about \$0.20, once the
+key's account allows the judge's provider).
 \item \textbf{Early November:} analysis, figures, mid check-in; a five-page workshop paper for
 AGENT@\allowbreak ICSE 2027 (November 13, archival) or the AAAI-27 Agentic Software Engineering workshop
 (November 20).
 \item \textbf{By December 4:} the course final report, extending this document.
 \end{itemize}
-Spend so far: \$44.09 of the \$150 cap (\$24.95 of it on two test providers before the study moved
-to OpenRouter; the core experiment cost \$3.77, the scale-up about \$7 with its reruns).
+Spend so far: \$71.32 of the \$150 cap (\$24.95 of it on two test providers before the study moved
+to OpenRouter; the core experiment cost \$3.77, the scale-up about \$7 with its reruns, the second
+model \$27.23).
 
 \begin{thebibliography}{99}\footnotesize\setlength{\itemsep}{0pt}
 \bibitem{complexitytrap} T.~Lindenbauer et al. The complexity trap: simple observation masking is as efficient as LLM summarization for agent context management. arXiv:2508.21433, 2025.

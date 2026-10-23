@@ -1,12 +1,15 @@
 """Figures for the workshop paper and the course report (#35).
 
-    uv run python analysis/figures.py runs/sweeps/pivot-core --controls runs/sweeps/pilot
+    uv run python analysis/figures.py runs/sweeps/pivot-core runs/sweeps/pivot-scaleup \
+        --controls runs/sweeps/pilot --second-model runs/sweeps/second-model
 
 Writes to `analysis/figures/` (PDF for the paper, PNG for slides) plus the numbers behind each
 figure as CSV:
 1. `rates`: stale adherence and forgetting per condition, task-cluster bootstrap 95% CIs.
 2. `context`: outdated rule followed by what the compressed context held (rule changes,
    compressed conditions), with labels flagged by the consistency check dropped (ADR-0018).
+3. `models` (with `--second-model`): outdated rule followed per condition for both models, on the
+   second model's tasks only; each model's pairs are excluded by its own no-revision control.
 No model calls: rule-location labels and flags must already be cached (`rule_location.py`,
 `locate_consistency.py`).
 """
@@ -88,9 +91,13 @@ def save(fig, name: str) -> None:
     plt.close(fig)
 
 
-def fig_rates(events: list[dict], excluded: set, rng) -> None:
-    stale: dict[str, dict[str, list[int]]] = defaultdict(lambda: defaultdict(lambda: [0, 0]))
-    forgot: dict[str, dict[str, list[int]]] = defaultdict(lambda: defaultdict(lambda: [0, 0]))
+Counts = dict[str, dict[str, list[int]]]  # arm -> task -> [errors, scorable events]
+
+
+def count_errors(events: list[dict], excluded: set) -> tuple[Counts, Counts]:
+    """Stale adherence and forgetting counts per arm and task, main runs only."""
+    stale: Counts = defaultdict(lambda: defaultdict(lambda: [0, 0]))
+    forgot: Counts = defaultdict(lambda: defaultdict(lambda: [0, 0]))
     for e in events:
         if e["variant"] != "main":
             continue
@@ -104,6 +111,11 @@ def fig_rates(events: list[dict], excluded: set, rng) -> None:
             c = forgot[e["arm"]][e["task_id"]]
             c[0] += e["outcome"] == "forgotten"
             c[1] += 1
+    return stale, forgot
+
+
+def fig_rates(events: list[dict], excluded: set, rng) -> None:
+    stale, forgot = count_errors(events, excluded)
     rows = []
     for arm, label in ARMS:
         s, f = rate_ci(stale[arm], rng), rate_ci(forgot[arm], rng)
@@ -207,10 +219,78 @@ def fig_context(sweeps: list[Path]) -> None:
     save(fig, "context")
 
 
+def fig_models(first: list[dict], first_excluded: set, second: list[dict], rng) -> None:
+    second_excluded = control_exclusions(to_event(e) for e in second)
+    tasks = {e["task_id"] for e in second}
+    models = [
+        (
+            "DeepSeek-V4.1-Flash",
+            [e for e in first if e["task_id"] in tasks],
+            first_excluded,
+            ACCENT,
+        ),
+        ("Qwen3.8-27B", second, second_excluded, MUTED),
+    ]
+    arms = [
+        (a, label) for a, label in ARMS if a in {e["arm"] for e in second if e["variant"] == "main"}
+    ]
+    rows = []
+    for name, events, excluded, _ in models:
+        stale, _ = count_errors(events, excluded)
+        for arm, label in arms:
+            r, lo, hi = rate_ci(stale[arm], rng)
+            n = sum(c[0] for c in stale[arm].values())
+            d = sum(c[1] for c in stale[arm].values())
+            rows.append(
+                {
+                    "model": name,
+                    "arm": arm,
+                    "label": label,
+                    "stale": r,
+                    "lo": lo,
+                    "hi": hi,
+                    "errors": n,
+                    "events": d,
+                }
+            )
+    with (OUT / "models.csv").open("w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+
+    fig, ax = plt.subplots(figsize=(3.3, 1.7))
+    x = np.arange(len(arms))
+    wdt = 0.36
+    for i, (name, _, _, color) in enumerate(models):
+        mine = [r for r in rows if r["model"] == name]
+        vals = np.array([r["stale"] for r in mine]) * 100
+        err = np.array([[r["stale"] - r["lo"], r["hi"] - r["stale"]] for r in mine]).T * 100
+        ax.bar(
+            x + (i - 0.5) * wdt,
+            vals,
+            wdt,
+            yerr=err,
+            color=color,
+            label=name,
+            error_kw={"elinewidth": 0.6, "capsize": 1.5, "ecolor": INK},
+        )
+    ax.set_xticks(x, [label.replace(" ", "\n", 1) for _, label in arms])
+    ax.set_ylim(0, 100)
+    ax.set_ylabel("Outdated rule followed (%)")
+    ax.legend(frameon=False, loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2, fontsize=7)
+    save(fig, "models")
+
+
+def to_event(e: dict) -> Event:
+    keys = ("task_id", "arm", "trial", "variant", "requirement", "kind", "unit", "outcome")
+    return Event(**{k: e[k] for k in keys})
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sweeps", nargs="+", type=Path)
     parser.add_argument("--controls", nargs="*", type=Path, default=[])
+    parser.add_argument("--second-model", type=Path, help="second-model sweep (figure 3)")
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
     style()
@@ -218,10 +298,11 @@ def main() -> None:
     rng = np.random.default_rng(args.seed)
     events = load_events(args.sweeps)
     controls = load_events(args.controls, variant="control")
-    keys = ("task_id", "arm", "trial", "variant", "requirement", "kind", "unit", "outcome")
-    excluded = control_exclusions(Event(**{k: e[k] for k in keys}) for e in events + controls)
+    excluded = control_exclusions(to_event(e) for e in events + controls)
     fig_rates(events, excluded, rng)
     fig_context(args.sweeps)
+    if args.second_model:
+        fig_models(events, excluded, load_events([args.second_model]), rng)
     print(f"figures -> {OUT}")
 
 
