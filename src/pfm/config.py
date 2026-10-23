@@ -27,7 +27,8 @@ class RunConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     # Model (ADR-0004)
-    model: str = "deepseek/deepseek-v4.1-flash"
+    # Dated snapshot: the plain id was routed to it from 2026-10-17 on (ADR-0020).
+    model: str = "deepseek/deepseek-v4.1-flash-1017"
     provider_order: list[str] = Field(default_factory=lambda: ["DeepSeek"])
     reasoning_effort: Literal["xhigh", "high", "medium", "low", "minimal", "none"] = "medium"
     temperature: float | None = None

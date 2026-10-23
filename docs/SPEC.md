@@ -181,11 +181,13 @@ so stock instructions (how to work, how to submit) survive and the earlier conve
   `at_call`; `pfm_run.json` reports `emergency_compactions`. Expected to be rare.
 
 ### 5.5 Model
-`deepseek/deepseek-v4.1-flash` via OpenRouter through stock mini-swe-agent's `LitellmModel`,
+`deepseek/deepseek-v4.1-flash-1017` (the 2026-10-17 snapshot; ADR-0020) via OpenRouter through
+stock mini-swe-agent's `LitellmModel`,
 provider pinned to `DeepSeek` with `allow_fallbacks=false`, one fixed reasoning effort for all arms
 (sent in OpenRouter's `reasoning` field; a top-level `reasoning_effort` is dropped by LiteLLM)
 (the summarizer uses the same model and settings). Fallback model:
-`qwen/qwen3.8-27b` on DeepInfra bf16. See ADR-0004.
+`qwen/qwen3.8-27b` on DeepInfra bf16. See ADR-0004. Each ledger line records the served model
+and provider; a reply from a different model than requested ends the run (`ModelMismatch`).
 
 ## 6. Requirement extraction (P2)
 

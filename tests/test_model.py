@@ -90,6 +90,32 @@ def test_query_records_usage_and_passes_through(cfg: RunConfig) -> None:
     assert m.config is inner.config  # stock attributes are delegated
 
 
+def served_by(model: str) -> FakeInner:
+    inner = FakeInner()
+    reply = response() | {"model": model, "provider": "DeepSeek"}
+    inner.query = lambda messages, **kw: {
+        "role": "assistant",
+        "content": "ok",
+        "extra": {"response": reply},
+    }
+    return inner
+
+
+def test_ledger_records_served_model_and_provider(cfg: RunConfig) -> None:
+    m = metered(cfg, served_by(cfg.model))
+    m.query([{"role": "user", "content": "hi"}])
+    line = json.loads(cfg.ledger_path.read_text().splitlines()[-1])
+    assert (line["served_model"], line["provider"]) == (cfg.model, "DeepSeek")
+
+
+def test_reply_from_another_model_stops_run_after_billing(cfg: RunConfig) -> None:
+    m = metered(cfg, served_by(cfg.model + "-newer"))
+    with pytest.raises(LimitsExceeded) as exc:
+        m.query([{"role": "user", "content": "hi"}])
+    assert exc.value.messages[0]["extra"]["exit_status"] == "ModelMismatch"
+    assert m.ledger.by_purpose["agent"].calls == 1
+
+
 def test_format_errors_are_still_billed(cfg: RunConfig) -> None:
     m = metered(cfg, FakeInner(raise_format=True))
     with pytest.raises(FormatError):

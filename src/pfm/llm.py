@@ -47,7 +47,14 @@ class UsageLedger:
         self._offset = 0
         path.parent.mkdir(parents=True, exist_ok=True)
 
-    def record_usage(self, usage: Usage, source: str, purpose: str) -> Usage:
+    def record_usage(
+        self,
+        usage: Usage,
+        source: str,
+        purpose: str,
+        served_model: str | None = None,
+        provider: str | None = None,
+    ) -> Usage:
         self.run_usage.add(usage)
         self.by_purpose.setdefault(purpose, Usage()).add(usage)
         line = {
@@ -55,6 +62,8 @@ class UsageLedger:
             "run_id": self.run_id,
             "purpose": purpose,
             "model": self.cfg.model,
+            "served_model": served_model,
+            "provider": provider,
             "cost_source": source,
             **asdict(usage),
         }

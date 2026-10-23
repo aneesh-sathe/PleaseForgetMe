@@ -2,7 +2,9 @@
 
 `MeteredMiniModel` wraps any stock model object. It does not change requests or responses:
 before each call it enforces the budget and the context ceiling (raising stock `LimitsExceeded`
-so stock code ends the run cleanly); after each call it records usage in the pfm ledger.
+so stock code ends the run cleanly); after each call it records usage in the pfm ledger, and ends
+the run if the reply came from a different model than requested (OpenRouter can route a model id
+to a newer snapshot; ADR-0020).
 """
 
 import json
@@ -79,7 +81,11 @@ class MeteredMiniModel:
 
     def _record(self, response: Any, purpose: str) -> None:
         usage, source = usage_from_response(response, self.ledger.cfg)
-        self.ledger.record_usage(usage, source, purpose)
+        served = response.get("model") if isinstance(response, dict) else None
+        provider = response.get("provider") if isinstance(response, dict) else None
+        self.ledger.record_usage(usage, source, purpose, served, provider)
+        if served and served != self.ledger.cfg.model:
+            raise _exit("ModelMismatch", f"requested {self.ledger.cfg.model}, served {served}")
 
     def query(self, messages: list[dict], **kwargs: Any) -> dict:
         estimate = estimate_prompt_tokens(messages)
