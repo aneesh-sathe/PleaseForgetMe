@@ -1,0 +1,4 @@
+arm,runs,resolved,cost_usd,input_tokens,output_tokens,turn_cap,overflow,emergency
+summary,4,0.25,1.5021605062499994,10193914.25,153948.25,0,0,0
+truncate,4,0.0,1.6268998500000003,12321639.5,181229.0,0,0,0
+truncate_spec,4,0.75,1.4829888000000007,11089487.0,181716.0,0,0,0

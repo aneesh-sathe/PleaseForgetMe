@@ -28,7 +28,8 @@ summary or the full history (difference 65 points, 95\% CI 42 to 84). Summaries 
 cut-offs instead forget 8--11\% of rules that never changed. Errors follow the compressed context,
 not the project: with only the outdated rule in context the agent follows it in 72\% of cases,
 although its own code holds the current rule in 97\% of them. Appending a list of the current
-requirements removes both errors (6\% and 0\%).
+requirements removes both errors (6\% and 0\%). A second model shows the same direction at a third
+of the size.
 \end{abstract}
 
 \section{Introduction}
@@ -60,7 +61,8 @@ solution and fails under a patch that breaks exactly that rule (and vice versa f
 tests that pass under every patch are \emph{core} tests; a feature whose core tests fail is scored
 broken and excluded. The agent never sees the probes and runs without internet.
 
-\textbf{Agent and conditions.} Stock mini-swe-agent with DeepSeek-V4.1-Flash; only the user's
+\textbf{Agent and conditions.} Stock mini-swe-agent with DeepSeek-V4.1-Flash (2026-10-17
+snapshot); only the user's
 messages and the compression step are scripted. Five conditions differ only in what the agent keeps
 after each compression, within the same 3{,}500-token budget: \emph{full history};
 \emph{summary} (the model's own summary, Codex-style prompt); \emph{keep-first} (the first message
@@ -122,6 +124,17 @@ agent follows the context in 24 of 31 events (77\%); with all labels, including 
 5.6\% with no forgetting. The extracted lists were accurate (recall 0.98, no stale entries), and
 all 5 remaining errors occurred with a correct list: failures of use, not extraction.
 
+\begin{figure}[t]\centering
+\includegraphics[width=0.9\linewidth]{models.pdf}
+\caption{Outdated rule followed on four tasks, both models (each model's control exclusions).}
+\label{fig:models}
+\end{figure}
+
+\textbf{A second model: same direction, smaller} (Fig.~\ref{fig:models}). Qwen3.8-27B on four
+tasks (one run per condition, plus controls; its control followed the authored rule in 15 of 18
+checks) follows outdated rules in 30\% of rule changes under keep-first against 4\% under summary
+(+26.6, CI 5.1 to 50.0) and 5\% with the list; DeepSeek on the same tasks: 93\%, 5\% and 9\%.
+
 \section{Related work}
 Compaction is usually studied as an efficiency problem on single-specification
 tasks~\cite{complexitytrap,acon}. Constraint loss after compaction has been measured for tool
@@ -133,7 +146,8 @@ compaction loses them~\cite{anthropicctx}. Our results qualify that advice: file
 the context is silent, but lose when the context contradicts them.
 
 \section{Limitations}
-One model; a second model is in progress. Scripts are controlled: revisions arrive at fixed
+The 12-task results are for one model snapshot; the second model covers four tasks with one run
+per cell. Scripts are controlled: revisions arrive at fixed
 points and message~1 states rules in bulk, which we frame as project conventions (AGENTS.md-style).
 Twelve tasks with one or two runs each; claims are limited to large effects. Rule-location labels
 come from a model; against a person's rulings on a 30-label sample it was right on 27.
