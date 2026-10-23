@@ -1,5 +1,5 @@
 # Second model (#37, ADR-0004 fallback, ADR-0019): Qwen3.8-27B on DeepInfra bf16 (unquantized;
-# 262K context, so the safety limit is 250K). 4 tasks where DeepSeek showed a clear keep-first effect
+# 262K context, safety limit 190K: see run_config). 4 tasks where DeepSeek showed a clear keep-first effect
 # with few broken units x {summary, keep-first, keep-first + list} x 1 seed (12 runs), plus one
 # no-revision control per task (4 runs). Started with a one-run cost trial (second-model-trial.yaml,
 # same sweep name, so that run counts here).
@@ -16,8 +16,10 @@ control: true
 model: qwen/qwen3.8-27b
 provider: DeepInfra
 parallel: 3
-budget_usd: 13.0
-est_cost_per_trial_usd: 0.8
+budget_usd: 30.0
+est_cost_per_trial_usd: 1.6
 run_config:
   budget_per_run_usd: 3.0
-  max_context_tokens: 250000
+  # 262,144 window minus the 65,536 output tokens every request reserves (2026-10-23: two runs
+  # at 196,609 prompt tokens were refused at 250K); the harness compacts early instead (SPEC 5.4).
+  max_context_tokens: 190000
