@@ -320,8 +320,9 @@ control exclusions. Keep-first raises Qwen's stale adherence to 30.4\% (7 of 23 
 95\% CI 14.8 to 50.0) from 3.8\% under summary (keep-first $-$ summary +26.6 points, CI 5.1 to
 50.0), and the list brings it back to 5.0\%. DeepSeek on the same tasks: 92.5\% under keep-first,
 5.4\% under summary, 9.3\% with the list. So the keep-first failure is not one model's quirk,
-but its size depends on the model: Qwen more often recovered the current rule from its code when
-the context held the outdated one. Qwen forgot stable rules only under summary (7.7\%), as
+but its size depends on the model. Why is not yet measured; one hypothesis, which the second
+model's rule-location labels will test, is that Qwen more often recovers the current rule from its
+code when the context holds the outdated one. Qwen forgot stable rules only under summary (7.7\%), as
 DeepSeek did. One Qwen list run scored all 12 units broken: before any compression, while the
 request was in full view, it put \texttt{add\_import\_invariant} on the table object instead of
 the database, so every core test failed; this is a model error unrelated to the condition, and
