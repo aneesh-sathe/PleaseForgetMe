@@ -27,7 +27,7 @@ message makes the agent follow outdated rules in 68\% of rule changes, against 3
 summary or the full history (difference 65 points, 95\% CI 42 to 84). Summaries and recent-only
 cut-offs instead forget 8--11\% of rules that never changed. Errors follow the compressed context,
 not the project: with only the outdated rule in context the agent follows it in 72\% of cases,
-although its own code holds the current rule in 97\% of them. Appending a list of the current
+although its own code holds the current rule in 98\% of them. Appending a list of the current
 requirements removes both errors (6\% and 0\%). A second model shows the same direction at a third
 of the size.
 \end{abstract}
@@ -112,7 +112,7 @@ matches full history on stale adherence (+0.2, CI $-0.2$ to 1.0).
 \label{fig:context}
 \end{figure}
 
-\textbf{The context decides} (Fig.~\ref{fig:context}). The project held the current version in 97\%
+\textbf{The context decides} (Fig.~\ref{fig:context}). The project held the current version in 98\%
 of rule-change events, yet errors track the context: 1\% when it held only the current version
 (2/138), 32\% with both, 72\% with only the outdated version (26/36), and 6\% when it said nothing
 (3/50), where the agent recovered the rule from its code. When context and project disagree, the
@@ -122,7 +122,7 @@ agent follows the context in 24 of 31 events (77\%); with all labels, including 
 
 \textbf{A current-requirements list fixes both.} Keep-first + list lowers stale adherence to
 5.6\% with no forgetting. The extracted lists were accurate (recall 0.98, no stale entries), and
-all 5 remaining errors occurred with a correct list: failures of use, not extraction.
+in all 5 remaining errors the list stated the current rule: failures of use, not extraction.
 
 \begin{figure}[t]\centering
 \includegraphics[width=0.9\linewidth]{models.pdf}
