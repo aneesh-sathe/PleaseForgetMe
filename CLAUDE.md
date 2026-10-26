@@ -68,25 +68,18 @@ direction gate: keep-first 65% stale adherence vs summary 5%, list back to 7.5%,
 (keep-first 68% vs summary 3%), and a second model (Qwen3.8-27B, 4 tasks) shows the same direction
 at a third of the size (30% vs 4%). Next: the workshop paper.
 
-## Resume here (as of 2026-10-23; update when you finish or pick up work)
-Phase P4' (scale-up, due 2026-10-31). Issues are the source of truth; this is the map.
-- **Done:** scale-up to 12 tasks, 54 runs with full history added (#31; results in
-  `docs/PROPOSAL-v2.md` §6b, `analysis/tables/pivot-all/`); core experiment and go decision (#99, #101); judge consistency check (#116); sample
-  size (#15) and list-error analysis (#20); first paper figures (#35, partly); first-pass review of
-  the 9 scale-up tasks with wording fixes merged (#120, findings on #23-#25); all 9 signed off
-  by Aneesh (`reviewed_by`, 2026-10-21), so 12 tasks are reviewed. On 2026-10-21 Aneesh
-  picked up Akarsh's #15, #20, #35 and the reviews, and on 2026-10-22 all remaining issues (#35, #37); the
-  Oct 20 contribution plan assigned them to Akarsh, and the Oct 26 midterm report records the change.
-  Second model (#37): 16 Qwen3.8-27B runs (`sweeps/second-model.yaml`, `analysis/tables/second-model/`,
-  figure `analysis/figures/models.*`); label check done (#100); DeepSeek snapshot pinned (ADR-0020).
-- **Next, in order:**
-  1. Rule-location labels for the second model (`rule_location.py` + `locate_consistency.py` on
-     `runs/sweeps/second-model`, about $0.20). Blocked: the current key's OpenRouter account
-     filters out DeepSeek's endpoint (privacy setting for providers that may train on prompts).
-  2. Workshop paper (#102): AGENT@ICSE 2026-11-13 or AAAI-27 Agentic SE 2026-11-20; draft in
-     `paper/main.tex` (IEEE, 3 of 5 pages), long form in `docs/report/report.tex`.
+## Resume here (as of 2026-10-26; update when you finish or pick up work)
+Phase P5' (analysis, paper, report). Issues are the source of truth; this is the map.
+- **Done:** 12-task results (#31, `analysis/tables/pivot-all/`), human label check (#100), second
+  model on 4 tasks (#37, `analysis/tables/second-model/`, figure `analysis/figures/models.*`), DeepSeek
+  snapshot pinned (ADR-0020), progress report `docs/report/report.tex`, paper draft
+  `paper/main.tex`, midterm slides (Oct 27/29 review).
+- **Waiting on the advisor (#138):** venue (#139), framing (#144), and which experiments to run:
+  Qwen on 12 tasks (#140, about $50), keep-first plus a "check the code" note (#142), summary plus
+  pinned message 1 (#143). Do not start paid runs before #138 is decided.
+- **Also open:** Qwen rule-location labels (#141, blocked on the OpenRouter account setting), midterm
+  feedback (#145), key rotation (#146), final report (#36, Dec 4), optional #38.
   Task sign-off (`reviewed_by`) is always a human's own handle; an agent never sets it alone.
-- **Open decisions (team + advisor):** venue; paper framing.
 - **Rules that bite:** no paid run without the team's OK; launch from the repo root (ledger path);
   keep the machine on power during sweeps (a sleeping Mac pauses runs).
 
