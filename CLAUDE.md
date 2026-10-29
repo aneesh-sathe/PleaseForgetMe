@@ -32,6 +32,10 @@ uv sync                                   # Python 3.13 venv with pinned deps
 uv run pre-commit install
 cp .env.example .env                      # add OPENROUTER_API_KEY for paid runs only
 uv run pfm fetch-upstream                 # SWE-Interact at the pinned commit into .cache/
+gh release download results-2026-10-29 && tar -xzf results-2026-10-29.tar.gz
+    # past results (use the newest results-* release): trials, judge labels, extraction cache,
+    # sweep resume state, the spend ledger, build/validation/ (#148). Without it a clone cannot
+    # reproduce the tables or figures, and the budget guard thinks $0 is spent.
 ```
 
 ## Commands
@@ -57,6 +61,9 @@ uv run python analysis/rule_location.py <sweeps> --drop-flagged   # report both 
 uv run python analysis/figures.py runs/sweeps/pivot-core runs/sweeps/pivot-scaleup \
     --controls runs/sweeps/pilot --second-model runs/sweeps/second-model     # paper figures
 uv run python analysis/sample_size.py                   # tasks needed for the claims (#15)
+# After each sweep, publish a results snapshot (runs/ is gitignored and lives on one machine):
+d=$(date +%F); tar -czf results-$d.tar.gz runs build/validation && shasum -a 256 results-$d.tar.gz \
+    > results-$d.tar.gz.sha256 && gh release create results-$d results-$d.tar.gz* --notes "<sweeps added>"
 ```
 
 ## Status (update when a phase gate passes)
@@ -68,7 +75,7 @@ direction gate: keep-first 65% stale adherence vs summary 5%, list back to 7.5%,
 (keep-first 68% vs summary 3%), and a second model (Qwen3.8-27B, 4 tasks) shows the same direction
 at a third of the size (30% vs 4%). Next: the workshop paper.
 
-## Resume here (as of 2026-10-26; update when you finish or pick up work)
+## Resume here (as of 2026-10-29; update when you finish or pick up work)
 Phase P5' (analysis, paper, report). Issues are the source of truth; this is the map.
 - **Done:** 12-task results (#31, `analysis/tables/pivot-all/`), human label check (#100), second
   model on 4 tasks (#37, `analysis/tables/second-model/`, figure `analysis/figures/models.*`), DeepSeek
@@ -81,7 +88,9 @@ Phase P5' (analysis, paper, report). Issues are the source of truth; this is the
   feedback (#145), key rotation (#146), final report (#36, Dec 4), optional #38.
   Task sign-off (`reviewed_by`) is always a human's own handle; an agent never sets it alone.
 - **Rules that bite:** no paid run without the team's OK; launch from the repo root (ledger path);
-  keep the machine on power during sweeps (a sleeping Mac pauses runs).
+  keep the machine on power during sweeps (a sleeping Mac pauses runs). Only one machine runs paid
+  sweeps (the ledger that enforces the cap is per machine; two ledgers can overspend it), and it
+  publishes a results release after each sweep.
 
 ## Stack (pinned in `pyproject.toml` / `uv.lock`)
 Python 3.13 · Harbor 0.24.0 (task runner, Docker env, verifier) · **mini-swe-agent 2.4.6 (stock
