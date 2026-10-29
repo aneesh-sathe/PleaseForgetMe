@@ -14,6 +14,7 @@ __pycache__/
 build/
 runs/
 jobs/
+results-*.tar.gz*
 
 # OS / editors
 .DS_Store
