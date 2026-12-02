@@ -2,7 +2,8 @@
 # 262K context, safety limit 190K: see run_config). 4 tasks where DeepSeek showed a clear keep-first effect
 # with few broken units x {summary, keep-first, keep-first + list} x 1 seed (12 runs), plus one
 # no-revision control per task (4 runs). Started with a one-run cost trial (second-model-trial.yaml,
-# same sweep name, so that run counts here).
+# same sweep name, so that run counts here). #140 extends it to all 12 reviewed tasks (8 more tasks,
+# 32 runs; the 16 finished runs are reused).
 #   uv run pfm sweep sweeps/second-model.yaml --dry-run
 name: second-model
 tasks:
@@ -10,13 +11,21 @@ tasks:
   - deepswe_tomlkit-toml-table-converters
   - deepswe_pwntools-tube-multiplexing
   - deepswe_returns-validated-error-accumulation
+  - deepswe_httpx-streaming-json-iteration
+  - deepswe_bandit-structured-nosec-directives
+  - deepswe_cattrs-partial-structuring-recovery
+  - deepswe_fastapi-deprecation-response-headers
+  - deepswe_fastapi-implicit-head-options
+  - deepswe_httpx-deterministic-cookie-store
+  - deepswe_kombu-single-active-consumer-priority
+  - deepswe_mobly-grouped-test-barriers
 arms: [summary, truncate, truncate_spec]
 seeds: 1
 control: true
 model: qwen/qwen3.8-27b
 provider: DeepInfra
 parallel: 3
-budget_usd: 30.0
+budget_usd: 85.0
 est_cost_per_trial_usd: 1.6
 run_config:
   budget_per_run_usd: 3.0

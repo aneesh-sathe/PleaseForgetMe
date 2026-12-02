@@ -1,7 +1,7 @@
 model,arm,label,stale,lo,hi,errors,events
-DeepSeek-V4.1-Flash,summary,Summary,0.05405405405405406,0.0,0.15,2,37
-DeepSeek-V4.1-Flash,truncate,Keep-first cut-off,0.925,0.8108108108108109,1.0,37,40
-DeepSeek-V4.1-Flash,truncate_spec,Keep-first + list,0.09302325581395349,0.0,0.18181818181818182,4,43
-Qwen3.8-27B,summary,Summary,0.038461538461538464,0.0,0.1,1,26
-Qwen3.8-27B,truncate,Keep-first cut-off,0.30434782608695654,0.14814814814814814,0.5,7,23
-Qwen3.8-27B,truncate_spec,Keep-first + list,0.05,0.0,0.125,1,20
+DeepSeek-V4.1-Flash,summary,Summary,0.031914893617021274,0.0,0.07608954451345758,3,94
+DeepSeek-V4.1-Flash,truncate,Keep-first cut-off,0.6774193548387096,0.43101443464314354,0.8735632183908046,63,93
+DeepSeek-V4.1-Flash,truncate_spec,Keep-first + list,0.056179775280898875,0.0,0.11403508771929824,5,89
+Qwen3.8-27B,summary,Summary,0.06060606060606061,0.015625,0.10606060606060606,4,66
+Qwen3.8-27B,truncate,Keep-first cut-off,0.18032786885245902,0.06451612903225806,0.3225806451612903,11,61
+Qwen3.8-27B,truncate_spec,Keep-first + list,0.05172413793103448,0.0,0.09836065573770492,3,58
