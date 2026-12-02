@@ -56,8 +56,10 @@ agent products; maximizing absolute resolve rate.
 `recent` (recent-only cut-off), `truncate_spec` (keep-first + current-requirements list). The
 cut-off arms keep the most recent messages within the same history budget as `summary`
 (`B_sum + B_slot`; `truncate_spec` uses `B_sum` and puts the list in `B_slot`); see ADR-0017 for
-exactly what each keeps. `pin_all`, `living_spec` and `oracle` below stay implemented but are not
-run in the main study.
+exactly what each keeps. Follow-up conditions (ADR-0021, #142, #143): `truncate_nudge` (keep-first
+with a one-sentence note pointing to the repository for latest requirements) and `summary_pin`
+(original first message pinned verbatim plus the LLM summary within `B_sum + B_slot`). `pin_all`,
+`living_spec` and `oracle` below stay implemented but are not run in the main study.
 
 All arms share the model, sampling settings, system prompt, tools, summarizer procedure, and extraction
 output. They differ only in what the agent sees after a compaction point.

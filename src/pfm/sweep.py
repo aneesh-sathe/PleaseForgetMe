@@ -50,6 +50,8 @@ class SweepSpec(BaseModel):
             "truncate",
             "recent",
             "truncate_spec",
+            "truncate_nudge",
+            "summary_pin",
             "pin_all",
             "living_spec",
             "oracle",

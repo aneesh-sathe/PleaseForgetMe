@@ -1,0 +1,28 @@
+# Follow-up realistic case (#143, ADR-0021): LLM summary plus pinned original first message
+# verbatim (modeling CLAUDE.md / AGENTS.md pinned alongside compaction summaries when rules change
+# in chat). All 12 reviewed DeepSWE tasks x 1 seed on DeepSeek-V4.1-Flash (10-17 snapshot);
+# compared against existing 12-task `summary` and `truncate` runs (reusing their controls).
+#   uv run pfm sweep sweeps/summary-pin.yaml --dry-run
+#   uv run pfm sweep sweeps/summary-pin.yaml --launch-until 23:30
+name: summary-pin
+tasks:
+  - deepswe_tomlkit-toml-table-converters
+  - deepswe_httpx-streaming-json-iteration
+  - deepswe_sqlite-utils-safe-import-checkpoints
+  - deepswe_bandit-structured-nosec-directives
+  - deepswe_cattrs-partial-structuring-recovery
+  - deepswe_fastapi-deprecation-response-headers
+  - deepswe_fastapi-implicit-head-options
+  - deepswe_httpx-deterministic-cookie-store
+  - deepswe_kombu-single-active-consumer-priority
+  - deepswe_mobly-grouped-test-barriers
+  - deepswe_pwntools-tube-multiplexing
+  - deepswe_returns-validated-error-accumulation
+arms: [summary_pin]
+seeds: 1
+control: false
+parallel: 2
+budget_usd: 5.0
+est_cost_per_trial_usd: 0.2
+run_config:
+  budget_per_run_usd: 2.0

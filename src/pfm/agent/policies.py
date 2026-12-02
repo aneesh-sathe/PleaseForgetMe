@@ -213,6 +213,47 @@ class TruncateSpec(ContextPolicy):
         return [messages[0], first, *tail]
 
 
+CHECK_CODE_NOTE = (
+    "Note: The developer's requirements may have changed since this message; "
+    "the code in the repository reflects the latest decisions."
+)
+
+
+class TruncateNudge(ContextPolicy):
+    """Causal test (#142, ADR-0021): `truncate` with one note appended to the first message
+    telling the agent that requirements may have changed and the repository holds the latest
+    decisions. Same tail budget (`B_sum + B_slot`) as `truncate`; idempotent across compactions."""
+
+    name = "truncate_nudge"
+
+    def compact(self, messages: list[dict], ctx: CompactionContext) -> list[dict]:
+        tail = _recent_tail(messages, (ctx.cfg.b_sum + ctx.cfg.b_slot) * CHARS_PER_TOKEN)
+        base = messages[1]["content"]
+        content = base if base.endswith(CHECK_CODE_NOTE) else f"{base}\n\n{CHECK_CODE_NOTE}"
+        first = {**messages[1], "content": content}
+        ctx.log.update(kept_recent=len(tail), dropped=len(messages) - 2 - len(tail))
+        return [messages[0], first, *tail]
+
+
+SUMMARY_PIN_MARKER = "\n\n<handoff_summary>\n"
+
+
+class SummaryPin(ContextPolicy):
+    """Realistic pinned-instructions case (#143, ADR-0021): keep the original first instance
+    message verbatim (standing in for a pinned project conventions file such as CLAUDE.md or
+    AGENTS.md) and append the LLM handoff summary (same `B_sum + B_slot` budget as `summary`).
+    Replaces any earlier compaction's summary so the original first message is kept once."""
+
+    name = "summary_pin"
+
+    def compact(self, messages: list[dict], ctx: CompactionContext) -> list[dict]:
+        summary = ctx.summarize(messages, ctx.cfg.b_sum + ctx.cfg.b_slot)
+        base = messages[1]["content"].split(SUMMARY_PIN_MARKER, 1)[0]
+        content = f"{base}{SUMMARY_PIN_MARKER}{SUMMARY_PREFIX}\n\n{summary}\n</handoff_summary>"
+        first = {**messages[1], "content": content}
+        return [messages[0], first]
+
+
 class SlotPolicy(ContextPolicy):
     """Summary capped at B_sum plus a requirement slot capped at B_slot (SPEC §3, §5.2).
     Subclasses differ only in which requirement view they render."""
@@ -258,6 +299,8 @@ POLICIES: dict[str, type[ContextPolicy]] = {
         Truncate,
         RecentOnly,
         TruncateSpec,
+        TruncateNudge,
+        SummaryPin,
         PinAll,
         LivingSpec,
         Oracle,

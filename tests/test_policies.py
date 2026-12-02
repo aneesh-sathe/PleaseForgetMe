@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from pfm.agent.policies import (
+    CHECK_CODE_NOTE,
     SLOT_HEADER,
     SUMMARY_PREFIX,
     CompactionContext,
@@ -239,3 +240,55 @@ def test_recent_drops_the_first_message_and_keeps_stock_instructions() -> None:
     assert out[1]["content"].startswith("Please solve this issue: Continue the work")
     assert out[-1] == history[-1]
     assert out[2]["role"] == "assistant"
+
+
+def test_truncate_nudge_appends_note_once_across_compactions() -> None:
+    history: list[dict] = [SYSTEM, {"role": "user", "content": "T1: rules"}]
+    for i in range(20):
+        call = {"id": f"c{i}", "type": "function", "function": {"name": "bash", "arguments": "{}"}}
+        history.append({"role": "assistant", "content": "", "tool_calls": [call]})
+        history.append({"role": "tool", "tool_call_id": f"c{i}", "content": "x" * 400})
+    policy = get_policy("truncate_nudge")
+    c1 = ctx(["unused"], [], b_sum=300, b_slot=200)
+    out1 = policy.compact(history, c1)
+    assert out1[0] == SYSTEM
+    assert out1[1]["content"] == f"T1: rules\n\n{CHECK_CODE_NOTE}"
+    assert sum(len(m.get("content") or "") for m in out1[2:]) <= 2000
+    assert out1[-1] == history[-1]
+    # Second compaction does not duplicate the note.
+    out2 = policy.compact([*out1, {"role": "user", "content": "T4: revise"}], c1)
+    assert out2[1]["content"] == f"T1: rules\n\n{CHECK_CODE_NOTE}"
+    assert out2[1]["content"].count(CHECK_CODE_NOTE) == 1
+
+
+def test_summary_pin_keeps_t1_verbatim_and_replaces_prior_summary() -> None:
+    calls: list[int] = []
+    policy = get_policy("summary_pin")
+    out1 = policy.compact(HISTORY, ctx(["S1"], calls, b_sum=100, b_slot=50))
+    assert len(out1) == 2
+    assert out1[0] == SYSTEM
+    assert out1[1]["content"].startswith("Please solve this issue: rule: lowercase. Add slugify.")
+    assert f"{SUMMARY_PREFIX}\n\nS1" in out1[1]["content"]
+    assert calls == [150]  # same B_sum + B_slot cap as summary
+
+    # On a second compaction, the prior summary is replaced while T1 stays verbatim once.
+    history2 = [*out1, {"role": "user", "content": "T4: change of plan: preserve case"}]
+    calls2: list[int] = []
+
+    def summarize2(messages: list[dict], cap: int) -> str:
+        calls2.append(cap)
+        assert messages == history2
+        return "S2 (revised)"
+
+    c2 = CompactionContext(
+        CompactionPoint("post", 4, "T5"),
+        summarize2,
+        lambda t: {"role": "user", "content": t},
+        RunConfig(b_sum=100, b_slot=50),
+    )
+    out2 = policy.compact(history2, c2)
+    assert len(out2) == 2
+    assert out2[1]["content"].count("Please solve this issue: rule: lowercase. Add slugify.") == 1
+    assert "S1" not in out2[1]["content"]
+    assert "S2 (revised)" in out2[1]["content"]
+    assert calls2 == [150]

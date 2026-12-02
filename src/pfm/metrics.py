@@ -30,6 +30,11 @@ COMPARISONS: list[tuple[str, str, str]] = [
     ("H4", "recent", "truncate"),
     ("H5", "truncate_spec", "truncate"),
     ("H5", "truncate_spec", "summary"),
+    # Follow-up mechanism and realism tests (ADR-0021, #142, #143).
+    ("H6", "truncate_nudge", "truncate"),
+    ("H6", "truncate_nudge", "summary"),
+    ("H7", "summary_pin", "summary"),
+    ("H7", "summary_pin", "truncate"),
 ]
 """(question, arm, baseline): differences are arm minus baseline. A comparison is reported only
 when both arms ran."""
