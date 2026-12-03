@@ -4,10 +4,10 @@
 COMPSCI 621, Fall 2026 · Aneesh Sathe, Akarsh Gupta
 Repository: github.com/aneesh-sathe/PleaseForgetMe
 
-This is a living, high-level report for reviewers (instructor, peers, us). It describes what the
-project is, what we have done, and what comes next. Implementation details live in the code and
-in `docs/SPEC.md`; design rationale lives in `docs/decisions/`. The **Progress log** at the end is
-append-only: newest entries go at the bottom.
+This is a living, high-level log from earlier phases. **For the finalized Fall 2026 research
+report and short IEEE paper (all 7 DeepSeek conditions, 12-task Qwen replication, and follow-ups
+#141--#143), see [`docs/report/report.pdf`](report/report.pdf) and
+[`paper/main.pdf`](../paper/main.pdf).** The **Progress log** at the end is append-only.
 
 ---
 
@@ -233,3 +233,28 @@ tests check which version of each requirement the final code follows.
 - Errors follow what the compressed memory says: 1% when it held only the current rule, 72% when it
   held only the outdated one, although the code held the current rule in 97% of cases.
 - Progress report: `docs/report/report.tex`.
+
+### 2026-12-02: Follow-up experiments (#141, #142, #143), 12-task Qwen merge, and final write-ups
+- **Second model on all 12 tasks (#140, PR #150 merged):** Qwen3.8-27B across all 12 tasks showed
+  18.0% keep-first vs 6.1% summary (+12.0 points, 95% CI [-0.6, 26.8]; list 5.2%), failing the
+  pre-registered >=20-pt cross-model bar -> reported honestly as model-dependent.
+- **Qwen rule-location labels (#141, $0.16):** On the 16 local Qwen runs (100% project current;
+  83/90 context, 118/120 project consistency), Qwen followed outdated context over up-to-date code
+  in only 4/12 events (33% primary; 4/17 = 24% all labels) vs DeepSeek's 24/31 (77%), explaining
+  the cross-model gap (`analysis/tables/second-model/rule_location.md`).
+- **Causal test: keep-first + "check the code" note (`truncate_nudge`, #142, ADR-0021, $1.19):**
+  Across all 12 DeepSeek tasks, stale adherence was 69.1% (+1.4 pts [-19.8, 25.6] vs `truncate`;
+  +65.9 pts [47.6, 82.6] vs `summary`; H3 = 32/37 = 86% primary). In `returns`, the agent read its
+  up-to-date code and tests, dismissed them as bugs, and rewrote both back to message 1.
+- **Realistic case: LLM summary + pinned message 1 (`summary_pin`, #143, ADR-0021, $2.90):**
+  Across all 12 DeepSeek tasks, pinning message 1 verbatim above the LLM summary raised stale
+  adherence from 3.2% to 62.3% (+59.1 pts [33.4, 83.9]; 0% forgetting; 4% broken). In `bandit`,
+  `<handoff_summary>` explicitly listed every revised rule right below message 1, yet the agent
+  called its own revised code/tests "pre-spec behavior" and reverted them to message 1.
+- **Revision vs. withdrawal asymmetry:** Across every pinned condition, withdrawn features suffered
+  higher stale adherence than revised rules (90.0% vs 61.6% under `truncate`; 85.7% vs 64.8% under
+  `truncate_nudge`; 68.8% vs 60.7% under `summary_pin`).
+- **Final deliverables compiled:** `docs/report/report.pdf` (14-page final course report),
+  `paper/main.pdf` (4-page IEEE conference paper), updated `analysis/tables/final-all/`,
+  `analysis/figures/rates.*`, `docs/research/coding-agent-requirement-memory.md` (Dec 2026 arXiv
+  refresh incl. Xu & Wu arXiv:2610.30571), and `README.md`.

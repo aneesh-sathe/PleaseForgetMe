@@ -34,7 +34,9 @@ OUT = Path(__file__).parent / "figures"
 ARMS = [
     ("full", "Full history"),
     ("summary", "Summary"),
+    ("summary_pin", "Summary + pinned msg 1"),
     ("truncate", "Keep-first cut-off"),
+    ("truncate_nudge", "Keep-first + nudge"),
     ("recent", "Recent-only cut-off"),
     ("truncate_spec", "Keep-first + list"),
 ]
@@ -118,6 +120,8 @@ def fig_rates(events: list[dict], excluded: set, rng) -> None:
     stale, forgot = count_errors(events, excluded)
     rows = []
     for arm, label in ARMS:
+        if not stale[arm] and not forgot[arm]:
+            continue
         s, f = rate_ci(stale[arm], rng), rate_ci(forgot[arm], rng)
         rows.append(
             {
@@ -136,7 +140,7 @@ def fig_rates(events: list[dict], excluded: set, rng) -> None:
         w.writeheader()
         w.writerows(rows)
 
-    fig, ax = plt.subplots(figsize=(3.3, 2.0))
+    fig, ax = plt.subplots(figsize=(3.4, 0.36 * len(rows) + 0.35))
     y = np.arange(len(rows))[::-1]
     h = 0.36
     for i, (key, lo, hi, color, name) in enumerate(
