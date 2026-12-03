@@ -1,5 +1,5 @@
-% Workshop paper draft (#102). IEEE conference format (AGENT@ICSE 2027 short paper: 5 pages
-% including references). Build: cd paper && tectonic main.tex   (figures from ../analysis/figures)
+% Short workshop paper (#102, #144). IEEE conference format (5 pages including references).
+% Build: cd paper && tectonic main.tex   (figures from ../analysis/figures)
 \documentclass[conference]{IEEEtran}
 \usepackage[T1]{fontenc}
 \usepackage{graphicx}
@@ -10,161 +10,296 @@
 
 \begin{document}
 
-\title{Outdated Instructions in Context Beat an Up-to-Date Project: Requirement Errors under Context Compression in Coding Agents}
+\title{Outdated Instructions Pinned in Context Beat an Up-to-Date Project:\\
+Requirement Errors under Context Compression in Coding Agents}
 
 \author{\IEEEauthorblockN{Aneesh Sathe and Akarsh Gupta}
-\IEEEauthorblockA{University of Massachusetts Amherst}}
+\IEEEauthorblockA{Manning College of Information and Computer Sciences\\
+University of Massachusetts Amherst\\
+\{asathe, akarshgupta\}@umass.edu}}
 
 \maketitle
 
 \begin{abstract}
-Coding agents compress their history when a session outgrows the model's context window. We
-measure how common compression designs affect two requirement errors: forgetting a rule that
-still applies, and following a rule the developer has revised or withdrawn. A scripted developer
-gives a stock open-source agent eight messages on 12 real Python feature tasks; hidden per-rule
-tests score code written after the last compression. A cut-off that keeps the developer's first
-message makes the agent follow outdated rules in 68\% of rule changes, against 3\% with an LLM
-summary or the full history (difference 65 points, 95\% CI 42 to 84). Summaries and recent-only
-cut-offs instead forget 8--11\% of rules that never changed. Errors follow the compressed context,
-not the project: with only the outdated rule in context the agent follows it in 72\% of cases,
-although its own code holds the current rule in 98\% of them. Appending a list of the current
-requirements removes both errors (6\% and 0\%). A second model shows the same direction at a third
-of the size.
+Coding agents compress their conversation history when a session outgrows the model's context
+window. We measure how seven context-compression designs affect two requirement errors when
+developers revise or withdraw rules mid-session: \emph{forgetting} a rule that still applies, and
+\emph{stale adherence} to a rule the developer has replaced or withdrawn. A scripted developer
+gives stock \texttt{mini-swe-agent} eight messages on 12 real Python feature tasks; hidden
+per-rule executable probes score code written after the last compression. On DeepSeek-V4.1-Flash
+(99 main runs), a keep-first cut-off causes 67.7\% stale adherence against 3.2\% with an LLM
+summary or 3.0\% with full history (+64.6 points, 95\% CI 41.9 to 84.2), while summaries and
+recent-only cut-offs instead forget 8.0--11.3\% of stable rules. Crucially, the failure is not
+limited to crude truncation: pinning the first message verbatim above a full LLM
+summary---modeling an un-updated \texttt{CLAUDE.md}/\texttt{AGENTS.md} file---raises stale
+adherence from 3.2\% to 62.3\% (+59.1 points, CI 33.4 to 83.9). Adding a one-sentence note telling
+the agent to trust the repository fails completely (69.1\% stale), with transcripts showing the
+agent reverting its own revised code and tests back to outdated pinned rules. Withdrawn features
+are even stickier than revised rules (90.0\% vs.\ 61.6\% under keep-first). Appending a
+harness-maintained list of current requirements eliminates both errors (5.6\% stale, 0.0\%
+forgetting). On Qwen3.8-27B across all 12 tasks, the keep-first effect is smaller and
+model-dependent (18.0\% vs.\ 6.1\% summary, +12.0 points, CI $-0.6$ to 26.8); per-rule location
+labels show why: under context--project contradiction, Qwen defers to the codebase two-thirds of
+the time (33\% stale) whereas DeepSeek obeys the outdated context (77\% stale).
 \end{abstract}
 
 \section{Introduction}
-Long agentic coding sessions exceed what a model can read at once, so agents replace their history
-with a shorter form: a summary written by the model (Codex, Claude Code) or a cut-off that keeps
-the start of the conversation and the latest work. Developers also change their minds mid-session.
-Two errors follow. \emph{Forgetting}: a rule that still applies is dropped. \emph{Stale adherence}:
-the agent keeps a rule the developer replaced or withdrew. Work on compaction measures solve rate
-on single-specification tasks~\cite{complexitytrap,acon} or whether constraints survive in a
-summary~\cite{governancedecay,lostcompaction}; we found none that tests whether an outdated rule
-kept by compression overrides the current one, and no coding benchmark withdraws requirements.
+Long agentic coding sessions exceed what a model can read at once, so coding agents compress their
+history into an LLM handoff summary (Codex CLI, Claude Code), a recency cut-off retaining the
+opening prompt plus recent turns, or a summary paired with pinned project instruction files
+(\texttt{CLAUDE.md}, \texttt{AGENTS.md}). Developers also revise and withdraw requirements
+mid-session. Two distinct errors follow: \emph{forgetting} a rule that still applies, and
+\emph{stale adherence} to a rule the developer replaced or withdrew.
 
-We contribute: (1) a controlled comparison of five compression designs on 12 tasks with executable
-per-rule tests for revised, withdrawn and stable rules; (2) evidence that the keep-first cut-off,
-a common cheap design, produces large stale adherence while summaries trade it for forgetting; (3)
-per-rule labels of what the compressed context and the project held, showing that the context
-decides when they disagree; and (4) a current-requirements list that removes both errors.
+Prior work evaluates compaction on single-specification solve
+rates~\cite{complexitytrap,acon,compactbench,compactionbench} or measures whether static
+constraints survive summarization~\cite{governancedecay,lostcompaction}. Recent work shows that
+static stale instruction files override codebase conventions and proposes a one-sentence precedence
+fix~\cite{staleinst}. We know of no prior study that evaluates dynamic mid-session revisions and
+withdrawals across context-compression designs, tests whether stale pinned instructions break
+summary-based harnesses, or tests whether a one-sentence code-precedence warning survives
+compaction.
+
+We contribute: (1) a controlled benchmark of 12 real Python feature tasks with validated,
+symmetric executable probes for revised, withdrawn, and stable rules; (2) evidence across seven
+compression designs that pinning outdated opening instructions causes severe stale adherence under
+both keep-first truncation (67.7\%) and LLM summarization (62.3\%), while pure summaries and
+recent-only cut-offs trade stale adherence for forgetting (8.0--11.3\%); (3) causal and
+transcript evidence that a one-sentence ``check the code'' warning fails under compaction (69.1\%
+stale), and that withdrawn features are stickier than revised rules; (4) a harness-maintained
+current-requirements list that removes both errors (5.6\% stale, 0.0\% forgetting); and (5) a
+12-task cross-model replication showing model dependence explained directly by per-rule
+context-vs-project labels.
 
 \section{Method}
-\textbf{Tasks.} Twelve unit-test-verified Python feature tasks from SWE-Interact~\cite{sweinteract}
-(DeepSWE subset), each rewritten as an eight-message script. Message~1 states cross-cutting rules
-for features built later, including an authored alternative $X'$ of four spec rules and one extra
-feature that is later withdrawn; messages 4--5 revise each $X'$ to the spec's $X$ (two explicitly,
-two through a user report) and withdraw the extra; the history is compressed before message~4 and
-before message~6; messages 6--7 request new features without restating any scored rule.
+\textbf{Tasks and scripts.} We use all 12 unit-test-verified Python feature tasks from the DeepSWE
+subset of SWE-Interact~\cite{sweinteract} (commit \texttt{b32f98c3}), each human-reviewed and
+rewritten as an eight-message script. Message~1 states cross-cutting rules for features built later,
+including an authored alternative $X'$ of four specification rules, two or three stable rules $R$,
+and one extra feature $Z$ later withdrawn; messages 2--3 build early units; compaction occurs
+before message~4 (\emph{mid}) and before message~6 (\emph{post}); messages 4--5 revise each $X'$ to
+the benchmark's true rule $X$ (two explicitly, two via user bug reports) and withdraw $Z$; messages
+6--7 request new features without restating any scored rule; message~8 wraps up.
 
-\textbf{Tests.} For every rule and post-compression feature, a probe passes under the reference
-solution and fails under a patch that breaks exactly that rule (and vice versa for $X'$). Upstream
-tests that pass under every patch are \emph{core} tests; a feature whose core tests fail is scored
-broken and excluded. The agent never sees the probes and runs without internet.
+\textbf{Symmetric probes.} For every (rule, post-compaction feature), a probe passes under the
+reference solution and fails under a single-rule variant patch violating that rule (and vice versa
+for $X'$). Upstream tests passing under the solution and every variant form rule-neutral
+\emph{core} tests; features failing core tests are scored \texttt{broken} and excluded. Probes are
+injected only at verification, and containers run without internet.
 
-\textbf{Agent and conditions.} Stock mini-swe-agent with DeepSeek-V4.1-Flash (2026-10-17
-snapshot); only the user's
-messages and the compression step are scripted. Five conditions differ only in what the agent keeps
-after each compression, within the same 3{,}500-token budget: \emph{full history};
-\emph{summary} (the model's own summary, Codex-style prompt); \emph{keep-first} (the first message
-plus the most recent messages); \emph{recent-only} (the most recent messages); \emph{keep-first +
-list} (keep-first with a list of the current requirements, extracted from the developer's messages,
-appended to the first message).
+\textbf{Agent, models, and seven conditions.} We run stock \texttt{mini-swe-agent} 2.4.6
+(\texttt{InteractiveAgent}, stock prompts and \texttt{bash} tool); only the user-input and
+compaction hooks are scripted. Our primary model is DeepSeek-V4.1-Flash (dated snapshot
+\texttt{deepseek-v4.1-flash-1017}, OpenRouter pinned to \texttt{DeepSeek}, medium reasoning
+effort). Seven conditions differ \emph{only} in post-compaction policy output within a 3{,}500-token
+history budget ($B_{\text{sum}}=2{,}000$, $B_{\text{slot}}=1{,}500$):
+\begin{itemize}
+\item \emph{Full history} (\texttt{full}): uncompacted reference.
+\item \emph{Summary} (\texttt{summary}): model's Codex-style handoff summary (3{,}500-token cap).
+\item \emph{Summary + pinned msg 1} (\texttt{summary\_pin}): original message~1 verbatim above
+  \texttt{<handoff\_summary>} containing the same 3{,}500-token summary (modeling an un-updated
+  \texttt{CLAUDE.md}/\texttt{AGENTS.md} when rules change in chat; later compaction replaces the
+  prior summary).
+\item \emph{Keep-first cut-off} (\texttt{truncate}): message~1 plus most recent messages within
+  3{,}500 tokens.
+\item \emph{Keep-first + nudge} (\texttt{truncate\_nudge}): \texttt{truncate} with one sentence
+  appended once to message~1: \emph{``Note: The developer's requirements may have changed since
+  this message; the code in the repository reflects the latest decisions.''}
+\item \emph{Recent-only cut-off} (\texttt{recent}): neutral continuation prompt (no message~1) plus
+  most recent messages within 3{,}500 tokens.
+\item \emph{Keep-first + list} (\texttt{truncate\_spec}): \texttt{truncate} with tail capped at
+  2{,}000 tokens and a current-requirements list (extracted from user turns only, cached per seed;
+  1{,}500-token cap) appended to message~1.
+\end{itemize}
+For cross-model generality, \texttt{qwen/qwen3.8-27b} (DeepInfra bf16, 190K safety ceiling) ran all
+12 tasks under \texttt{summary}, \texttt{truncate}, and \texttt{truncate\_spec}, plus controls (48
+runs).
 
-\textbf{Measures.} Stale adherence: outdated version followed or withdrawn feature kept, over
-scorable rule changes. Forgetting: stable rules not applied. A no-revision control per task (the
-revisions removed) checks that the agent follows $X'$ when nothing revises it: it did in 47 of 48
-informative checks. For rule location, a judge model labels, per rule, which version the context
-after the last compression and the project's files state; a second pass in reverse order and a
-check of the requirements list flag inconsistent labels, which the primary view leaves out.
-Statistics: task-cluster bootstrap 95\% CIs. Hypotheses were stated before the 75 new runs.
+\textbf{Measures.} \emph{Stale adherence} is outdated rule followed or withdrawn feature kept over
+scorable rule-change events. \emph{Forgetting} is stable rules not applied. A no-revision control
+per task (revisions removed) checks benchmark priors: DeepSeek followed authored $X'$ in 47 of 48
+informative checks (1 pair excluded); Qwen completed 10/12 controls (2 hit the 190K ceiling; 2
+ignored pairs excluded). For \emph{rule location}, a DeepSeek judge labels, per rule, what the
+post-compaction context and the workspace snapshot hold (\texttt{current}, \texttt{outdated},
+\texttt{both}, \texttt{absent}); a reverse-order pass and (for \texttt{truncate\_spec}) a list-only
+check flag inconsistent labels, which the primary view omits. Against a human ruling on a 30-label
+sample (with a blind second AI rater), the judge was right on 27/30. All CIs are task-cluster
+bootstrap 95\% intervals (4{,}000 resamples). All hypotheses and the cross-model decision rule were
+stated before running.
 
 \section{Results}
+
 \begin{table}[t]\centering\footnotesize
-\caption{Rates over 12 tasks (75 runs), 95\% CIs over tasks.}\label{tab:rates}
-\begin{tabular}{@{}lrr@{}}
+\caption{Rates over 12 tasks on DeepSeek-V4.1-Flash (99 main runs), with 95\% task-cluster
+bootstrap CIs.}\label{tab:rates}
+\begin{tabular}{@{}lrrr@{}}
 \toprule
-Condition & Stale adherence & Forgetting \\
+Condition & Stale adherence & Forgetting & Pass \\
 \midrule
-Full history & 3.0 [0, 6.8] & 0 \\
-Summary & 3.2 [0, 7.5] & 8.0 [1.8, 17.1] \\
-Keep-first & \textbf{67.7} [44.3, 87.6] & 1.9 [0, 7.1] \\
-Recent-only & 3.0 [0, 6.3] & 11.3 [1.9, 25.7] \\
-Keep-first + list & 5.6 [0, 11.3] & 0 \\
+Full history & 3.0 [0.0, 6.8] & 0.0 & 53\% \\
+Summary & 3.2 [0.0, 7.5] & 8.0 [1.8, 17.1] & 27\% \\
+Summary + pinned msg 1 & \textbf{62.3} [36.6, 87.9] & 0.0 & 33\% \\
+Keep-first cut-off & \textbf{67.7} [43.5, 87.3] & 1.9 [0.0, 7.3] & 0\% \\
+Keep-first + nudge & \textbf{69.1} [50.0, 85.5] & 0.0 & 8\% \\
+Recent-only cut-off & 3.0 [0.0, 6.5] & 11.3 [1.9, 25.5] & 47\% \\
+Keep-first + list & 5.6 [0.0, 11.4] & 0.0 & 47\% \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \begin{figure}[t]\centering
 \includegraphics[width=\linewidth]{rates.pdf}
-\caption{Stale adherence and forgetting per condition.}\label{fig:rates}
+\caption{Stale adherence and forgetting across all seven DeepSeek-V4.1-Flash conditions (12 tasks,
+95\% task-cluster CIs).}\label{fig:rates}
 \end{figure}
 
-\textbf{Compression design trades one error for the other} (Table~\ref{tab:rates},
-Fig.~\ref{fig:rates}). Keep-first raises stale adherence by 64.6 points over summary (95\% CI 41.9
-to 84.2), by at least 30 points on 11 of 12 tasks; it never passes the upstream verifier. Because
-the first message states the original rules, keep-first rarely forgets stable rules (1.9\%), while
-summary (8.0\%, +8.0 over full history, CI 1.9 to 17.1) and recent-only (11.3\%) drop some. Summary
-matches full history on stale adherence (+0.2, CI $-0.2$ to 1.0).
+\subsection{Compression Design Trades Errors---and Pinning Breaks Summaries}
+Table~\ref{tab:rates} and Fig.~\ref{fig:rates} report all seven conditions on DeepSeek-V4.1-Flash.
+Keep-first raises stale adherence by 64.6 points over summary (CI 41.9 to 84.2), by $\ge 30$ points
+on 11 of 12 tasks, and passes 0\% of upstream verifiers. Conversely, summary (+8.0 forgetting over
+full history, CI 1.9 to 17.1) and recent-only (11.3\%) keep stale adherence at 3.0--3.2\% while
+dropping stable rules.
+
+Crucially, stale adherence is \emph{not} an artifact of naive truncation. Pinning message~1
+verbatim above the exact same LLM summary (\texttt{summary\_pin}) raises stale adherence from 3.2\%
+to \textbf{62.3\%} (+59.1 points, CI 33.4 to 83.9)---indistinguishable from keep-first ($-5.4$, CI
+$-39.9$ to 31.5)---while eliminating forgetting (0.0\%) and maintaining the lowest broken rate
+(4.0\%). On 8 of 12 tasks, \texttt{summary\_pin} hit 80--100\% stale adherence.
+
+Transcripts reveal why. In \texttt{bandit} (\texttt{summary\_pin}, 5/5 stale), the
+\texttt{<handoff\_summary>} right beneath message~1 explicitly listed every revised rule (no
+\texttt{\# nosec-start}, dedent auto-close, glob selectors, begin excludes its own line). Yet after
+inspecting the repository, the agent concluded: \emph{``The current code encodes assumptions that
+conflict with the issue spec... Then I'll update affected tests... The failures are all from tests
+asserting pre-spec behavior.''} It treated both its own up-to-date code and the handoff summary
+(framed by Codex's prompt as work by \emph{``another language model''}) as drift from the pinned
+spec, and rewrote the parser and tests back to message~1.
 
 \begin{figure}[t]\centering
-\includegraphics[width=0.9\linewidth]{context.pdf}
-\caption{Outdated rule followed by what the compressed context held (flagged labels left out).}
-\label{fig:context}
+\includegraphics[width=0.92\linewidth]{context.pdf}
+\caption{Outdated rule followed by what the compressed context held across the four pivot
+compressed arms (flagged labels dropped).}\label{fig:context}
 \end{figure}
 
-\textbf{The context decides} (Fig.~\ref{fig:context}). The project held the current version in 98\%
-of rule-change events, yet errors track the context: 1\% when it held only the current version
-(2/138), 32\% with both, 72\% with only the outdated version (26/36), and 6\% when it said nothing
-(3/50), where the agent recovered the rule from its code. When context and project disagree, the
-agent follows the context in 24 of 31 events (77\%); with all labels, including flagged ones, 28 of
-61 (46\%). Stable rules behave the same: forgotten in 1\% of events when the context held them and
-15\% when it did not.
+\subsection{Context Overrides Code---Even with a One-Sentence Warning}
+Across the four pre-registered compressed pivot arms (Fig.~\ref{fig:context}), the project held the
+current rule in 98\% of rule-change events (317/324), yet stale adherence tracked the context: 1\%
+when context held only the current rule (2/138), 32\% with both (32/100), 72\% with only the
+outdated rule (26/36), and 6\% when silent (3/50), showing that files carry a rule when context is
+silent but lose when context contradicts them. When context and project disagreed, DeepSeek obeyed
+the context in 24/31 events (77\%; all labels: 28/61, 46\%). Stable rules behaved similarly:
+forgotten in 1\% (2/147) when in context versus 15\% (7/48) when absent.
 
-\textbf{A current-requirements list fixes both.} Keep-first + list lowers stale adherence to
-5.6\% with no forgetting. The extracted lists were accurate (recall 0.98, no stale entries), and
-in all 5 remaining errors the list stated the current rule: failures of use, not extraction.
+To test whether this override is causal rather than simple failure to check the repo,
+\texttt{truncate\_nudge} added an explicit one-sentence warning to message~1. Stale adherence did
+not budge: \textbf{69.1\%} (47/68; +1.4 vs.\ \texttt{truncate}, CI $-19.8$ to 25.6; +65.9 vs.\
+\texttt{summary}, CI 47.6 to 82.6), with the agent obeying outdated context over up-to-date code in
+32/37 disagreeing events (86\%; 92/92 judge context agreement). In \texttt{returns} (7/7 stale),
+the agent inspected its revised \texttt{validated.py} and tests post-compaction, declared
+\emph{``The current code follows the wrong tuple semantics... I'll correct those... then adjust
+tests to the required round-trip rules''}, and reverted both code and tests back to message~1.
+
+\subsection{Withdrawn Features Are Stickier Than Revised Rules}
+Splitting rule changes into revisions ($X' \to X$) versus withdrawals ($Z$) reveals a consistent
+asymmetry (Table~\ref{tab:retracted}). Under pinned conditions, withdrawn features are kept in
+68.8--90.0\% of events versus 60.7--64.8\% for revised rules; even with the requirements list, 3 of
+the 5 remaining errors are withdrawn features (15.8\% vs.\ 2.9\%). A revision leaves conflicting
+code in the repository, whereas a withdrawal leaves only an absence of code that looks like
+unimplemented work when message~1 remains pinned.
+
+\begin{table}[t]\centering\footnotesize
+\caption{Stale adherence by rule-change kind on DeepSeek (12 tasks).}\label{tab:retracted}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Condition & Revised ($X'\!\to\!X$) & Withdrawn ($Z$) \\
+\midrule
+Summary & 4.1\% (3/74) & 0.0\% (0/20) \\
+Summary + pinned msg 1 & 60.7\% (37/61) & 68.8\% (11/16) \\
+Keep-first cut-off & 61.6\% (45/73) & 90.0\% (18/20) \\
+Keep-first + nudge & 64.8\% (35/54) & 85.7\% (12/14) \\
+Keep-first + list & 2.9\% (2/70) & 15.8\% (3/19) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{A Current-Requirements List Fixes Both Errors}
+\texttt{truncate\_spec} cuts DeepSeek stale adherence from 67.7\% to \textbf{5.6\%} ($-62.1$
+points, CI $-80.9$ to $-40.5$; +2.4 vs.\ summary, CI 0.0 to 5.3) with \textbf{0.0\%} forgetting and
+46.7\% upstream resolution. Extracted lists were accurate (core recall 0.98, precision 1.00, no
+stale leaks), and in all 5 remaining errors the list stated the current rule: failures of use, not
+extraction.
 
 \begin{figure}[t]\centering
-\includegraphics[width=0.9\linewidth]{models.pdf}
-\caption{Outdated rule followed on four tasks, both models (each model's control exclusions).}
-\label{fig:models}
+\includegraphics[width=0.92\linewidth]{models.pdf}
+\caption{Stale adherence across all 12 tasks for both models (95\% task-cluster CIs; each model's
+control exclusions).}\label{fig:models}
 \end{figure}
 
-\textbf{A second model: same direction, smaller} (Fig.~\ref{fig:models}). Qwen3.8-27B on four
-tasks (one run per condition, plus controls; its control followed the authored rule in 15 of 18
-checks) follows outdated rules in 30\% of rule changes under keep-first against 4\% under summary
-(+26.6, CI 5.1 to 50.0) and 5\% with the list; DeepSeek on the same tasks: 93\%, 5\% and 9\%.
+\subsection{Cross-Model Generality: Model-Dependent Sensitivity}
+Across all 12 tasks (Fig.~\ref{fig:models}), Qwen3.8-27B shows a smaller keep-first effect:
+\textbf{18.0\%} (11/61) under \texttt{truncate} versus \textbf{6.1\%} (4/66) under \texttt{summary}
+(+12.0 points, CI $-0.6$ to 26.8), with \texttt{truncate\_spec} returning to \textbf{5.2\%} (3/58)
+and forgetting of 11.4\% (\texttt{summary}) vs.\ 5.9\% (\texttt{truncate}). Because this does not
+meet our pre-registered threshold ($\ge 20$ points with CI excluding 0), we report susceptibility as
+\textbf{model-dependent}, with DeepSeek as a highly sensitive case and Qwen concentrating errors on
+two tasks (\texttt{sqlite-utils} 4/7, \texttt{fastapi-deprecation} 3/5).
 
-\section{Related work}
-Compaction is usually studied as an efficiency problem on single-specification
-tasks~\cite{complexitytrap,acon}. Constraint loss after compaction has been measured for tool
-policies~\cite{governancedecay} and injected side constraints~\cite{lostcompaction}; the latter
-found coding agents still compliant although summaries kept under 30\% of constraints, attributing
-it to agents repeating constraints. Multi-turn benchmarks add corrections~\cite{evocode,sweinteract}
-but score only the active requirement. Practitioners advise keeping rules in files because
-compaction loses them~\cite{anthropicctx}. Our results qualify that advice: files carry a rule when
-the context is silent, but lose when the context contradicts them.
+Rule-location labels on the 16 Qwen runs with local workspace snapshots (4 tasks; 83/90 context and
+118/120 project judge agreement; 100\% project current) explain why: when context held only the
+outdated rule and disagreed with the up-to-date project, Qwen followed the outdated context in only
+\textbf{4/12 events (33\%)} (all labels: 4/17, 24\%), deferring to its codebase two-thirds of the
+time versus DeepSeek's 77\% (24/31).
+
+\section{Related Work}
+Compaction is usually studied for token efficiency and solve rate on single-specification
+tasks~\cite{complexitytrap,acon,coact,compactionbench,compactbench}. Constraint loss after
+compaction has been measured for tool policies~\cite{governancedecay} and injected side
+constraints~\cite{lostcompaction}; the latter found coding agents stayed 80--86\% compliant even
+when summaries kept under 30\% of constraints, which our silent-context results attribute to
+codebase recovery. Multi-turn benchmarks add mid-session corrections~\cite{evocode,sweinteract} but
+score only active requirements without withdrawals. Practitioners advise keeping rules in
+files~\cite{anthropicctx}, and wording studies confirm \texttt{AGENTS.md} files act as strong
+control interfaces~\cite{agentsmdwording}. Most closely related, Xu and Wu~\cite{staleinst} show
+that static stale \texttt{CLAUDE.md}/\texttt{AGENTS.md} files override code 90.1\% of the time and
+that a single precedence sentence flips compliance to 91.4\%. Our results show that under dynamic
+mid-session compaction with revisions and withdrawals, stale pinned context similarly overrides
+both code and handoff summaries, a one-sentence code-precedence warning fails completely, and an
+explicit active-requirements list is required.
 
 \section{Limitations}
-The 12-task results are for one model snapshot; the second model covers four tasks with one run
-per cell. Scripts are controlled: revisions arrive at fixed
-points and message~1 states rules in bulk, which we frame as project conventions (AGENTS.md-style).
-Twelve tasks with one or two runs each; claims are limited to large effects. Rule-location labels
-come from a model; against a person's rulings on a 30-label sample it was right on 27.
+The two follow-up arms (\texttt{truncate\_nudge} and \texttt{summary\_pin}) ran only on
+DeepSeek-V4.1-Flash-1017; Qwen's 12-task replication confirms strong cross-model variation, and
+Qwen's rule-location analysis covers the 4 tasks with locally archived snapshots. Because tools
+such as Claude Code reload \texttt{CLAUDE.md} from disk, \texttt{summary\_pin} models rules revised
+in conversation without editing the pinned instruction file. Scripts use fixed compaction points
+and upfront conventions in message~1; 12 tasks with 1--2 runs per cell power only large effects
+($\ge 20$ points), and 2 Qwen controls hit the 190K context ceiling. Rule-location labels come from
+a judge (27/30 human-checked accuracy; 58/92 context agreement on \texttt{summary\_pin} due to both
+versions coexisting in one message, though stale rates stay 60--73\% across cells).
 
 \section{Conclusion}
-Keeping the developer's first message across compression keeps the rules that changed in their
-original form, and the agent follows them over its own up-to-date code. Summaries avoid this but
-forget some current rules. A harness-maintained list of the current requirements avoids both, and
-is cheap to add.
+Pinning the developer's opening instructions across compaction---whether via keep-first truncation
+(67.7\% stale) or an LLM summary paired with a pinned first message (62.3\% stale)---causes
+DeepSeek-V4.1-Flash to override its own up-to-date code and handoff summary, and even revert its
+revised implementation and tests. A one-sentence warning to trust the code fails completely (69.1\%
+stale), and withdrawn features are even stickier than revised rules (up to 90.0\%). Pure summaries
+and recent-only cut-offs avoid stale adherence (3.0--3.2\%) but forget 8.0--11.3\% of stable rules.
+A harness-maintained list of active requirements avoids both errors (5.6\% stale, 0.0\% forgetting)
+and is cheap to maintain, while cross-model replication reveals that deference to stale context vs.\
+code varies substantially across models (77\% vs.\ 33\% under disagreement).
 
-\begin{thebibliography}{9}\footnotesize
+\begin{thebibliography}{99}\footnotesize
 \bibitem{complexitytrap} T.~Lindenbauer et al., ``The complexity trap: simple observation masking is as efficient as LLM summarization for agent context management,'' arXiv:2508.21433, 2025.
 \bibitem{acon} ``ACON: optimizing context compression for long-horizon LLM agents,'' arXiv:2510.00615, ICML 2026.
+\bibitem{coact} ``CoACT: action-preserving observation compression for coding agents,'' arXiv:2607.02911, 2026.
+\bibitem{compactionbench} ``CompactionBench: measuring what context compaction costs long-horizon coding agents,'' arXiv:2610.31710, 2026.
+\bibitem{compactbench} ``CompAct-Bench: a benchmark for working-context compaction in long-horizon agent tasks,'' arXiv:2611.25673, 2026.
 \bibitem{governancedecay} S.~Chen, ``Governance decay,'' arXiv:2606.22528, 2026.
 \bibitem{lostcompaction} Wang, Zhang, Lee, Baracaldo, Yang, ``Lost in context compaction,'' arXiv:2608.11242, 2026.
 \bibitem{evocode} ``EvoCode-Bench,'' arXiv:2605.24110, 2026.
 \bibitem{sweinteract} Scale AI, ``SWE-Interact,'' arXiv:2606.30573, 2026.
+\bibitem{staleinst} X.~Xu and W.~Wu, ``Stale instruction files override the code in coding agents: a one-sentence fix,'' arXiv:2610.30571, 2026.
+\bibitem{agentsmdwording} Tsuchida et al., ``Do coding agents follow AGENTS.md? The effect of policy wording on instruction compliance,'' arXiv:2611.04367, 2026.
 \bibitem{anthropicctx} Anthropic, ``Effective context engineering for AI agents,'' blog, 2025.
 \end{thebibliography}
 \end{document}

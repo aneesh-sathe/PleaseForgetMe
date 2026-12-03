@@ -67,25 +67,27 @@ d=$(date +%F); tar -czf results-$d.tar.gz runs build/validation && shasum -a 256
 ```
 
 ## Status (update when a phase gate passes)
-Pivot (ADR-0015 + amendment, `docs/PROPOSAL-v2.md`). Summary compression keeps requirements well;
-a cut-off that keeps the developer's first message makes the agent follow outdated rules, even when
-its own project holds the current ones. Core experiment (30 new runs, 2026-10-21) passed the
-direction gate: keep-first 65% stale adherence vs summary 5%, list back to 7.5%, recent-only 2%
-(`docs/PROPOSAL-v2.md` §6a, `analysis/tables/pivot-core/`). The 12-task scale-up confirmed it
-(keep-first 68% vs summary 3%), and a second model (Qwen3.8-27B, 4 tasks) shows the same direction
-at a third of the size (30% vs 4%). Next: the workshop paper.
+Complete for the Fall 2026 research artifact (Dec 7). Across 12 reviewed DeepSWE tasks (99 main runs
+on DeepSeek-V4.1-Flash-1017), pinning outdated opening instructions causes large stale adherence
+under both keep-first truncation (67.7%) and LLM summary + pinned message 1 (`summary_pin` #143:
+62.3% vs summary 3.2%, +59.1 pts). Adding a one-sentence "check the code" warning (`truncate_nudge`
+#142) fails completely (69.1%). Pure summaries (8.0%) and recent-only (11.3%) trade stale adherence
+for stable-rule forgetting; a current-requirements list (`truncate_spec`) fixes both (5.6% stale,
+0% forgetting). Across all 12 tasks on Qwen3.8-27B (PR #150), the keep-first gap is smaller and
+model-dependent (18.0% vs 6.1%, +12.0 [-0.6, 26.8]), explained by Qwen rule-location labels (#141:
+33% context-over-project vs DeepSeek's 77%).
 
-## Resume here (as of 2026-10-29; update when you finish or pick up work)
-Phase P5' (analysis, paper, report). Issues are the source of truth; this is the map.
-- **Done:** 12-task results (#31, `analysis/tables/pivot-all/`), human label check (#100), second
-  model on 4 tasks (#37, `analysis/tables/second-model/`, figure `analysis/figures/models.*`), DeepSeek
-  snapshot pinned (ADR-0020), progress report `docs/report/report.tex`, paper draft
-  `paper/main.tex`, midterm slides (Oct 27/29 review).
-- **Waiting on the advisor (#138):** venue (#139), framing (#144), and which experiments to run:
-  Qwen on 12 tasks (#140, about $50), keep-first plus a "check the code" note (#142), summary plus
-  pinned message 1 (#143). Do not start paid runs before #138 is decided.
-- **Also open:** Qwen rule-location labels (#141, blocked on the OpenRouter account setting), midterm
-  feedback (#145), key rotation (#146), final report (#36, Dec 4), optional #38.
+## Resume here (as of 2026-12-02; update when you finish or pick up work)
+Phase P5' complete for the Dec 7 course research artifact.
+- **Done:** 12-task DeepSeek pivot (#31), 12-task Qwen3.8-27B replication (#140, PR #150 merged),
+  Qwen rule-location labels (#141, 16 local runs, `analysis/tables/second-model/rule_location.md`),
+  causal `truncate_nudge` sweep (#142, 12 tasks, 69.1% stale), realistic `summary_pin` sweep (#143,
+  12 tasks, 62.3% stale), ADR-0021, Dec 2026 arXiv refresh, final 7-arm tables
+  (`analysis/tables/final-all/`) and figures (`analysis/figures/`), finalized Final Report
+  (`docs/report/report.pdf`) and 4-page IEEE paper (`paper/main.pdf`), updated `README.md`.
+- **Remaining chores:** merge this branch into `main`, publish a new `results-2026-12-02` GitHub
+  release (combining with Akarsh's 32 scale-up Qwen runs when synced), rotate/revoke the OpenRouter
+  key (#146), and optionally submit `paper/main.pdf` to a Spring 2027 workshop (e.g., ICLR 2027).
   Task sign-off (`reviewed_by`) is always a human's own handle; an agent never sets it alone.
 - **Rules that bite:** no paid run without the team's OK; launch from the repo root (ledger path);
   keep the machine on power during sweeps (a sleeping Mac pauses runs). Only one machine runs paid
@@ -209,3 +211,7 @@ paper/          workshop paper draft (main.tex; build with tectonic)
   the whole probe session.
 - Probes run in the same pytest session as upstream core tests: a probe that changes global import
   state (e.g. ansible's collection finder) must restore it in teardown, or core tests break.
+- On macOS with a locked Keychain, `"credsStore": "desktop"` in `~/.docker/config.json` can hang
+  `docker pull` indefinitely on public ECR images (triggering Harbor's 30-min start timeout). Run
+  sweeps with a temporary `DOCKER_CONFIG` containing `{"auths":{}}` plus a symlink to
+  `~/.docker/cli-plugins` and `DOCKER_HOST=unix://$HOME/.docker/run/docker.sock`.
