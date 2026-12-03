@@ -67,27 +67,29 @@ d=$(date +%F); tar -czf results-$d.tar.gz runs build/validation && shasum -a 256
 ```
 
 ## Status (update when a phase gate passes)
-Complete for the Fall 2026 research artifact (Dec 7). Across 12 reviewed DeepSWE tasks (99 main runs
-on DeepSeek-V4.1-Flash-1017), pinning outdated opening instructions causes large stale adherence
-under both keep-first truncation (67.7%) and LLM summary + pinned message 1 (`summary_pin` #143:
-62.3% vs summary 3.2%, +59.1 pts). Adding a one-sentence "check the code" warning (`truncate_nudge`
-#142) fails completely (69.1%). Pure summaries (8.0%) and recent-only (11.3%) trade stale adherence
-for stable-rule forgetting; a current-requirements list (`truncate_spec`) fixes both (5.6% stale,
-0% forgetting). Across all 12 tasks on Qwen3.8-27B (PR #150), the keep-first gap is smaller and
-model-dependent (18.0% vs 6.1%, +12.0 [-0.6, 26.8]), explained by Qwen rule-location labels (#141:
-33% context-over-project vs DeepSeek's 77%).
+Complete for the Fall 2026 research artifact (Dec 7), spanning **three model families** (189 main
+and control runs). Across 12 reviewed DeepSWE tasks on DeepSeek-V4.1-Flash-1017 (99 main runs),
+pinning outdated opening instructions causes large stale adherence under both keep-first truncation
+(67.7%) and LLM summary + pinned message 1 (`summary_pin` #143: 62.3% vs summary 3.2%, +59.1 pts).
+Adding a one-sentence "check the code" warning (`truncate_nudge` #142) fails completely (69.1%).
+First-party **OpenAI GPT-5.6 Luna** (ADR-0022, 6 pre-selected tasks, 30 runs) replicates and
+strengthens every effect: 3.3% stale under `summary` (14.3% forgetting) vs **76.9%** under
+`summary_pin` (+73.6 pts [56.2, 90.9]) and **92.6%** under `truncate` (+89.3 pts [70.1, 100.0]),
+with `truncate_spec` cutting stale adherence by 71.2 pts to 21.4% (0% forgetting). On Qwen3.8-27B
+(12 tasks, PR #150), the keep-first gap is smaller (18.0% vs 6.1%, +12.0 [-0.6, 26.8]). Rule-location
+labels explain the three-model spectrum: under context-project contradiction, DeepSeek (77%) and
+GPT-5.6 Luna (71%) obey outdated context whereas Qwen defers to the codebase (33%).
 
-## Resume here (as of 2026-12-02; update when you finish or pick up work)
-Phase P5' complete for the Dec 7 course research artifact.
-- **Done:** 12-task DeepSeek pivot (#31), 12-task Qwen3.8-27B replication (#140, PR #150 merged),
-  Qwen rule-location labels (#141, 16 local runs, `analysis/tables/second-model/rule_location.md`),
-  causal `truncate_nudge` sweep (#142, 12 tasks, 69.1% stale), realistic `summary_pin` sweep (#143,
-  12 tasks, 62.3% stale), ADR-0021, Dec 2026 arXiv refresh, final 7-arm tables
-  (`analysis/tables/final-all/`) and figures (`analysis/figures/`), finalized Final Report
-  (`docs/report/report.pdf`) and 4-page IEEE paper (`paper/main.pdf`), updated `README.md`.
-- **Remaining chores:** merge this branch into `main`, publish a new `results-2026-12-02` GitHub
-  release (combining with Akarsh's 32 scale-up Qwen runs when synced), rotate/revoke the OpenRouter
-  key (#146), and optionally submit `paper/main.pdf` to a Spring 2027 workshop (e.g., ICLR 2027).
+## Resume here (as of 2026-12-03; update when you finish or pick up work)
+Phase P5' complete for the Dec 7 course research artifact (all 3 model families done and merged).
+- **Done:** 12-task DeepSeek pivot (#31), 12-task Qwen3.8-27B replication (#140, PR #150), Qwen
+  rule-location labels (#141), causal `truncate_nudge` (#142), realistic `summary_pin` (#143),
+  third-model **OpenAI GPT-5.6 Luna** replication (ADR-0022, 30 runs + rule-location labels,
+  `analysis/tables/third-model/`), 3-model `analysis/figures/models.*`, finalized Final Report
+  (`docs/report/report.pdf`) and 5-page IEEE paper (`paper/main.pdf`), updated `README.md`.
+- **Remaining chores:** publish a `results-2026-12-03` GitHub release (combining with Akarsh's 32
+  scale-up Qwen runs when synced), rotate/revoke the OpenRouter key (#146), and optionally submit
+  `paper/main.pdf` to a Spring 2027 workshop (e.g., ICLR 2027).
   Task sign-off (`reviewed_by`) is always a human's own handle; an agent never sets it alone.
 - **Rules that bite:** no paid run without the team's OK; launch from the repo root (ledger path);
   keep the machine on power during sweeps (a sleeping Mac pauses runs). Only one machine runs paid

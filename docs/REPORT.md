@@ -258,3 +258,18 @@ tests check which version of each requirement the final code follows.
   `paper/main.pdf` (4-page IEEE conference paper), updated `analysis/tables/final-all/`,
   `analysis/figures/rates.*`, `docs/research/coding-agent-requirement-memory.md` (Dec 2026 arXiv
   refresh incl. Xu & Wu arXiv:2610.30571), and `README.md`.
+
+### 2026-12-03: Third model family — OpenAI GPT-5.6 Luna (ADR-0022) and final paper polish
+- **Third model family (`openai/gpt-5.6-luna`, OpenAI provider, 6 pre-selected tasks, 30 runs, $3.25):**
+  Replicates and strengthens every key finding from DeepSeek: `summary` 3.3% stale (14.3% forgetting),
+  `summary_pin` **76.9%** stale (+73.6 pts [56.2, 90.9] vs `summary`), `truncate` **92.6%** stale
+  (+89.3 pts [70.1, 100.0]; 0.0% forgetting), `truncate_spec` **21.4%** stale (−71.2 pts [−96.4, −36.6]
+  vs `truncate`; 0.0% forgetting). Withdrawal asymmetry also replicates (100.0% stale under `truncate`,
+  83.3% under `summary_pin`).
+- **Three-model H3 spectrum:** Rule-location labels on all 30 GPT-5.6 Luna runs ($0.26; 153/180
+  context, 215/225 project consistency) yield **H3 = 15/21 (71%)** primary (24/35 = 69% all labels),
+  matching DeepSeek (77%) and contrasting sharply with Qwen3.8-27B (33%).
+- **Final write-ups updated:** Rebuilt 3-model `analysis/figures/models.*`, added Implications for
+  Coding-Agent Harnesses and Reviewer #2 preemptive analyses (bimodal `summary_pin` pass rate, Codex
+  `SUMMARY_PREFIX` framing flaw, wording contrast vs. Xu & Wu) to both `paper/main.pdf` and
+  `docs/report/report.pdf`.

@@ -5,7 +5,7 @@ COMPSCI 621 (Fall 2026) research project by Aneesh Sathe and Akarsh Gupta, Unive
 
 ## Summary of Findings
 
-We evaluate how seven context-compression designs affect **forgetting** active requirements versus **stale adherence** to revised or withdrawn requirements on 12 unit-test-verified Python feature tasks from SWE-Interact using stock `mini-swe-agent` (99 main runs on `deepseek/deepseek-v4.1-flash-1017` plus 48 runs on `qwen/qwen3.8-27b`, with hidden symmetric per-rule probes and no-revision controls):
+We evaluate how seven context-compression designs affect **forgetting** active requirements versus **stale adherence** to revised or withdrawn requirements on 12 unit-test-verified Python feature tasks from SWE-Interact using stock `mini-swe-agent` across **three model families** (189 main and control runs: 99 main + 12 control runs on `deepseek/deepseek-v4.1-flash-1017`, 30 runs on first-party OpenAI `openai/gpt-5.6-luna`, and 48 runs on `qwen/qwen3.8-27b`, all with hidden symmetric per-rule probes and no-revision controls):
 
 | Condition (DeepSeek-V4.1-Flash, 12 tasks) | Stale adherence [95% CI] | Forgetting [95% CI] | Broken | Upstream pass |
 |---|---:|---:|---:|---:|
@@ -21,13 +21,13 @@ We evaluate how seven context-compression designs affect **forgetting** active r
 - **A one-sentence "check the code" warning fails under compaction:** `truncate_nudge` stays at **69.1%** (+1.4 pts vs. `truncate`), with transcripts showing the agent reading its up-to-date code/tests and rewriting them back to the outdated pinned rules.
 - **Withdrawn features are even stickier than revised rules:** 90.0% vs. 61.6% under `truncate`, 85.7% vs. 64.8% under `truncate_nudge`, 68.8% vs. 60.7% under `summary_pin`.
 - **A harness-maintained current-requirements list fixes both errors:** `truncate_spec` cuts stale adherence to **5.6%** with **0.0%** forgetting.
-- **Model-dependent magnitude:** On Qwen3.8-27B across all 12 tasks, the keep-first gap is smaller (**18.0%** vs. **6.1%** summary, +12.0 pts, CI [-0.6, 26.8]; list **5.2%**). Per-rule location labels explain why: when context contradicts the up-to-date project, Qwen defers to the project in 8/12 events (33% stale) vs. DeepSeek's 24/31 (77% stale).
+- **Three-model replication and mechanistic spectrum:** First-party **OpenAI `gpt-5.6-luna`** (6 pre-selected tasks, 30 runs) replicates and strengthens every effect: **3.3%** stale under `summary` (14.3% forgetting) vs. **76.9%** under `summary_pin` (+73.6 pts [56.2, 90.9]) and **92.6%** under `truncate` (+89.3 pts [70.1, 100.0]), with `truncate_spec` cutting stale adherence by 71.2 pts to **21.4%** (0.0% forgetting) and 100% stale on withdrawn features under `truncate`. **Qwen3.8-27B** across all 12 tasks resists much more strongly (**18.0%** vs. **6.1%**, +12.0 pts [-0.6, 26.8]; list **5.2%**). Per-rule location labels explain the three-model spectrum: under context–project contradiction (H3), DeepSeek (**77%**) and GPT-5.6 Luna (**71%**) obey the outdated context whereas Qwen defers to the codebase (**33%**).
 
 ## Research Artifacts
 
 - **Final Course Report:** [`docs/report/report.pdf`](docs/report/report.pdf) ([source](docs/report/report.tex))
-- **Short IEEE Paper:** [`paper/main.pdf`](paper/main.pdf) ([source](paper/main.tex))
-- **Tables & Figures:** [`analysis/tables/final-all/`](analysis/tables/final-all/), [`analysis/tables/second-model/`](analysis/tables/second-model/), [`analysis/figures/`](analysis/figures/)
+- **Short IEEE Paper (5 pages):** [`paper/main.pdf`](paper/main.pdf) ([source](paper/main.tex))
+- **Tables & Figures:** [`analysis/tables/final-all/`](analysis/tables/final-all/), [`analysis/tables/second-model/`](analysis/tables/second-model/), [`analysis/tables/third-model/`](analysis/tables/third-model/), [`analysis/figures/`](analysis/figures/)
 - **Spec, Plan, ADRs, Setup:** [`CLAUDE.md`](CLAUDE.md) · [`docs/SPEC.md`](docs/SPEC.md) · [`docs/PLAN.md`](docs/PLAN.md) · [`docs/decisions/`](docs/decisions/)
 
 ## Reproducing Results Offline
