@@ -26,3 +26,4 @@ One file per decision: Context, Decision, Alternatives, Consequences. Status is 
 | 0019 | Scope after the pivot: tasks, conditions, run sets, budget | accepted |
 | 0020 | Model snapshot: pin the dated DeepSeek id; check the served model | accepted |
 | 0021 | Follow-up conditions: causal check-the-code nudge and summary with pinned first message | accepted |
+| 0022 | Third model family: OpenAI GPT-5.6 Luna on pinned-summary and keep-first conditions | accepted |
