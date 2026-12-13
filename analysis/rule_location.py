@@ -42,17 +42,30 @@ def main() -> None:
     parser.add_argument("--budget-usd", type=float, default=0.5)
     parser.add_argument("--out", type=Path, default=Path("runs/rule_location.csv"))
     parser.add_argument("--drop-flagged", action="store_true", help="skip flagged labels (#116)")
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="use cached judge labels only; fail if any uncached LLM call is needed ($0)",
+    )
     args = parser.parse_args()
     load_dotenv(".env")
 
-    cfg = RunConfig()
-    ledger = UsageLedger(cfg.ledger_path, f"rule-location-{uuid.uuid4()}", cfg)
-    model = MeteredMiniModel(
-        build_model(cfg, stock_config(), None),
-        ledger,
-        BudgetGuard(ledger, args.budget_usd, cfg.budget_total_usd),
-    )
-    judge = completer(model, "judge")
+    ledger: UsageLedger | None = None
+    if args.offline:
+
+        def _offline_judge(_messages: list[dict]) -> str:
+            raise SystemExit("offline mode: uncached judge call required (missing locate cache)")
+
+        judge = _offline_judge
+    else:
+        cfg = RunConfig()
+        ledger = UsageLedger(cfg.ledger_path, f"rule-location-{uuid.uuid4()}", cfg)
+        model = MeteredMiniModel(
+            build_model(cfg, stock_config(), None),
+            ledger,
+            BudgetGuard(ledger, args.budget_usd, cfg.budget_total_usd),
+        )
+        judge = completer(model, "judge")
 
     rows = []
     for sweep in args.sweeps:
@@ -132,8 +145,11 @@ def main() -> None:
     for ctx in (True, False):
         s = [r for r in stable if r["in_context"] == ctx]
         print(f"stable rules, in context={ctx}: {sum(r['error'] for r in s)}/{len(s)} forgotten")
-    usage = ledger.run_usage
-    print(f"\njudge cost: ${usage.cost_usd:.4f} over {usage.calls} calls -> {args.out}")
+    if ledger is not None:
+        usage = ledger.run_usage
+        print(f"\njudge cost: ${usage.cost_usd:.4f} over {usage.calls} calls -> {args.out}")
+    else:
+        print(f"\njudge cost: $0.0000 (offline cache) -> {args.out}")
 
 
 if __name__ == "__main__":

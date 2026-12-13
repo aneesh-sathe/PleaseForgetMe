@@ -1,0 +1,546 @@
+% COMPSCI 621 (Fall 2026) Gradescope Final Report & Artifact Submission (5 parts in required order).
+% Part 1 (Final Report): 4.7 pages excluding references (strictly within the 4-6 page requirement).
+% Parts 2-5: Artifact URL, Project Evolution, Reflection & Takeaways, Team Contribution Statement.
+% Build: cd docs/submission && tectonic final_submission.tex
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{../../analysis/figures/}}
+
+\begin{document}
+
+% ============================================================================
+% PART 1: FINAL REPORT
+% ============================================================================
+\title{Outdated Instructions Pinned in Context Beat an Up-to-Date Project:\\
+Requirement Errors under Context Compression in Coding Agents}
+
+\author{\IEEEauthorblockN{Aneesh Sathe and Akarsh Gupta}
+\IEEEauthorblockA{Manning College of Information and Computer Sciences, University of Massachusetts Amherst\\
+COMPSCI 621 (Fall 2026) --- Final Report \& Artifact Submission (Part 1: Final Report)\\
+\{asathe, akarshgupta\}@umass.edu}}
+
+\maketitle
+
+\begin{abstract}
+Coding agents compress their conversation history when a session outgrows the model's context
+window. We measure how seven context-compression designs affect two requirement errors when
+developers revise or withdraw rules mid-session: \emph{forgetting} a rule that still applies, and
+\emph{stale adherence} to a rule the developer has replaced or withdrawn. Across 12 real Python
+feature tasks from SWE-Interact using stock \texttt{mini-swe-agent} with hidden symmetric per-rule
+probes (189 runs across three model families: DeepSeek-V4.1-Flash, OpenAI GPT-5.6 Luna, and
+Qwen3.8-27B), pinning outdated opening instructions causes severe stale adherence under both
+keep-first truncation and LLM summarization. On DeepSeek-V4.1-Flash (12 tasks, 99 main runs), a
+keep-first cut-off causes 67.7\% stale adherence against 3.2\% for an LLM summary (+64.6 points,
+95\% CI 41.9 to 84.2), while pure summaries and recent-only cut-offs instead forget 8.0--11.3\% of
+stable rules. Pinning message~1 verbatim above a full LLM summary---modeling an un-updated
+\texttt{CLAUDE.md}/\texttt{AGENTS.md} file when rules change in chat---raises stale adherence from
+3.2\% to 62.3\% (+59.1 points, CI 33.4 to 83.9). Adding a one-sentence warning to trust the
+repository fails completely (69.1\% stale), with transcripts showing the agent reverting its own
+revised code and tests back to message~1. First-party OpenAI GPT-5.6 Luna (6 tasks, 30 runs)
+replicates and strengthens every effect: 3.3\% stale under summary versus \textbf{76.9\%} under
+summary + pinned message~1 (+73.6 points, CI 56.2 to 90.9) and \textbf{92.6\%} under keep-first.
+Withdrawn features are stickier than revised rules on both models (90--100\% under keep-first).
+Appending a harness-maintained current-requirements list cuts stale adherence to 5.6\% on DeepSeek
+and 21.4\% on GPT-5.6 Luna with 0.0\% forgetting. Qwen3.8-27B (12 tasks, 48 runs) is far less
+susceptible (18.0\% vs.\ 6.1\%, +12.0, CI $-0.6$ to 26.8); per-rule location labels explain the
+three-model spectrum: under context--project disagreement, DeepSeek (77\%) and GPT-5.6 Luna (71\%)
+obey the outdated context whereas Qwen defers to the codebase (33\% stale).
+\end{abstract}
+
+\section{Introduction}
+Long agentic coding sessions exceed what a model can read at once, so coding agents compress their
+history into an LLM handoff summary (Codex CLI, Claude Code), a recency cut-off retaining the
+opening prompt plus recent turns, or a summary paired with pinned project instruction files
+(\texttt{CLAUDE.md}, \texttt{AGENTS.md}). Developers also revise and withdraw requirements
+mid-session. Two distinct errors follow: \emph{forgetting} a rule that still applies, and
+\emph{stale adherence} to a rule the developer replaced or withdrew. We ask: \textbf{how do common
+context-compression designs trade off active-requirement forgetting against stale-requirement
+adherence, and which source wins when compressed context and an up-to-date repository disagree?}
+
+Prior compaction studies evaluate solve rate on single-specification
+tasks~\cite{complexitytrap,acon,compactbench,compactionbench} or measure whether static
+constraints survive summarization~\cite{governancedecay,lostcompaction}. Recent work shows that
+static stale instruction files override codebase conventions and proposes a one-sentence precedence
+fix~\cite{staleinst}. We know of no prior study that evaluates dynamic mid-session revisions and
+withdrawals across context-compression designs, tests whether stale pinned instructions break
+summary-based harnesses across multiple model families, or tests whether a code-precedence warning
+survives compaction.
+
+We contribute: (1) a controlled benchmark of 12 real Python feature tasks with validated,
+symmetric executable probes for revised, withdrawn, and stable rules; (2) evidence across seven
+compression designs that pinning outdated opening instructions causes severe stale adherence under
+both keep-first truncation (67.7\% DeepSeek, 92.6\% GPT-5.6 Luna) and LLM summarization (62.3\%
+DeepSeek, 76.9\% GPT-5.6 Luna), while pure summaries and recent-only cut-offs trade stale adherence
+for forgetting (8.0--14.3\%); (3) causal and transcript evidence that a one-sentence warning fails
+under compaction (69.1\% stale), that Codex's \emph{``another language model''} summary framing
+undermines summary authority, and that withdrawn features are stickier than revised rules; (4) a
+harness-maintained current-requirements list that removes both errors on DeepSeek and slashes them
+by 71.2 points on GPT-5.6 Luna; and (5) a three-model-family replication explaining cross-family
+variation directly through per-rule context-vs-project deference labels.
+
+\section{Method}
+\textbf{Tasks and scripts.} We use all 12 unit-test-verified Python feature tasks from the DeepSWE
+subset of SWE-Interact~\cite{sweinteract} (commit \texttt{b32f98c3}), each human-reviewed and
+rewritten as an eight-message script. Message~1 states cross-cutting rules for features built later,
+including an authored alternative $X'$ of four specification rules, two or three stable rules $R$,
+and one extra feature $Z$ later withdrawn; messages 2--3 build early units; compaction occurs
+before message~4 (\emph{mid}) and before message~6 (\emph{post}); messages 4--5 revise each $X'$ to
+the benchmark's true rule $X$ (two explicitly, two via user bug reports) and withdraw $Z$; messages
+6--7 request new features without restating any scored rule; message~8 wraps up.
+
+\textbf{Symmetric probes.} For every (rule, post-compaction feature), a probe passes under the
+reference solution and fails under a single-rule variant patch violating that rule (and vice versa
+for $X'$). Upstream tests passing under the solution and every variant form rule-neutral
+\emph{core} tests; features failing core tests are scored \texttt{broken} and excluded. Probes are
+injected only at verification, and containers run without internet.
+
+\textbf{Agent, models, and seven conditions.} We run stock \texttt{mini-swe-agent} 2.4.6
+(\texttt{InteractiveAgent}, stock prompts, and \texttt{bash} tool); only the user-input and
+compaction hooks are scripted. We evaluate three model families via OpenRouter with first-party
+provider pinning (\texttt{allow\_fallbacks=false}, medium reasoning effort, and served-model
+checks): (1)~DeepSeek-V4.1-Flash (dated \texttt{deepseek-v4.1-flash-1017}, DeepSeek provider) on
+all 12 tasks across seven conditions (99 main runs + 12 controls); (2)~OpenAI GPT-5.6 Luna
+(\texttt{openai/gpt-5.6-luna}, OpenAI provider, 1.05M window) on 6 pre-selected tasks across
+four compressed arms (\texttt{summary}, \texttt{summary\_pin}, \texttt{truncate},
+\texttt{truncate\_spec}) and controls (30 runs); and (3)~Qwen3.8-27B (\texttt{qwen/qwen3.8-27b},
+DeepInfra bf16, 190K ceiling) on all 12 tasks across \texttt{summary}, \texttt{truncate},
+\texttt{truncate\_spec}, and controls (48 runs). The DeepSeek core uses 2 seeds on 3 tasks
+(seed~0 and seed~1); scale-up (9 tasks), follow-ups, and cross-model sweeps use 1 seed each, with
+total study spend of \$104.60 under a \$150 budget guard (\$0.10--\$0.24/run DeepSeek, \$0.11/run
+GPT-5.6 Luna, \$1.00/run Qwen). All seven conditions differ \emph{only} in post-compaction policy
+output within a 3{,}500-token history budget ($B_{\text{sum}}=2{,}000$, $B_{\text{slot}}=1{,}500$):
+\begin{itemize}
+\item \emph{Full history} (\texttt{full}): uncompacted reference.
+\item \emph{Summary} (\texttt{summary}): model's Codex-style handoff summary (3{,}500-token cap).
+\item \emph{Summary + pinned msg 1} (\texttt{summary\_pin}): original message~1 verbatim above
+  \texttt{<handoff\_summary>} containing the same 3{,}500-token summary (modeling an un-updated
+  \texttt{CLAUDE.md}/\texttt{AGENTS.md} when rules change in chat; later compaction replaces the
+  prior summary).
+\item \emph{Keep-first cut-off} (\texttt{truncate}): message~1 plus most recent messages within
+  3{,}500 tokens.
+\item \emph{Keep-first + nudge} (\texttt{truncate\_nudge}): \texttt{truncate} with one sentence
+  appended once to message~1: \emph{``Note: The developer's requirements may have changed since
+  this message; the code in the repository reflects the latest decisions.''}
+\item \emph{Recent-only cut-off} (\texttt{recent}): neutral continuation prompt (no message~1) plus
+  most recent messages within 3{,}500 tokens.
+\item \emph{Keep-first + list} (\texttt{truncate\_spec}): \texttt{truncate} with tail capped at
+  2{,}000 tokens and a current-requirements list (extracted from user turns only, cached per seed;
+  1{,}500-token cap) appended to message~1.
+\end{itemize}
+
+\textbf{Measures.} \emph{Stale adherence} is outdated rule followed or withdrawn feature kept over
+scorable rule-change events. \emph{Forgetting} is stable rules not applied. A no-revision control
+per task (revisions removed) checks benchmark priors: DeepSeek followed authored $X'$ in 47/48
+informative checks (1 pair excluded: \texttt{sqlite-utils} $X_1$); GPT-5.6 Luna followed $X'$ in
+20/22 checks (same 1 pair excluded); Qwen completed 10/12 controls (2 hit the 190K ceiling; 2
+ignored pairs excluded). For \emph{rule location}, the DeepSeek judge labels, per rule, what the
+post-compaction context and workspace snapshot hold (\texttt{current}, \texttt{outdated},
+\texttt{both}, \texttt{absent}); a reverse-order pass and (for \texttt{truncate\_spec}) a list-only
+check flag inconsistent labels, which the primary view omits. Against a human ruling on a 30-label
+sample (with a blind second AI rater), the judge was right on 27/30. All CIs are task-cluster
+bootstrap 95\% intervals (4{,}000 resamples). All hypotheses and cross-model decision rules were
+stated in ADRs before running.
+
+\section{Results}
+
+\begin{table}[t]\centering\footnotesize
+\caption{DeepSeek-V4.1-Flash rates across 12 tasks (99 main runs), with 95\% task-cluster
+bootstrap CIs. Pass = upstream verifier pass rate.}\label{tab:rates}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Condition & Stale adherence & Forgetting & Pass \\
+\midrule
+Full history & 3.0 [0.0, 6.8] & 0.0 & 53\% \\
+Summary & 3.2 [0.0, 7.5] & 8.0 [1.8, 17.1] & 27\% \\
+Summary + pinned msg 1 & \textbf{62.3} [36.6, 87.9] & 0.0 & 33\% \\
+Keep-first cut-off & \textbf{67.7} [43.5, 87.3] & 1.9 [0.0, 7.3] & 0\% \\
+Keep-first + nudge & \textbf{69.1} [50.0, 85.5] & 0.0 & 8\% \\
+Recent-only cut-off & 3.0 [0.0, 6.5] & 11.3 [1.9, 25.5] & 47\% \\
+Keep-first + list & 5.6 [0.0, 11.4] & 0.0 & 47\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{rates.pdf}
+\caption{Stale adherence and forgetting across all seven DeepSeek-V4.1-Flash conditions (12 tasks,
+95\% task-cluster CIs).}\label{fig:rates}
+\end{figure}
+
+\subsection{Compression Design Trades Errors---and Pinning Breaks Summaries}
+Table~\ref{tab:rates} and Fig.~\ref{fig:rates} report all seven conditions on DeepSeek-V4.1-Flash.
+Keep-first raises stale adherence by 64.6 points over summary (CI 41.9 to 84.2), by $\ge 30$ points
+on 11 of 12 tasks, and passes 0\% of upstream verifiers. Conversely, summary (+8.0 forgetting over
+full history, CI 1.9 to 17.1) and recent-only (11.3\%) keep stale adherence at 3.0--3.2\% while
+dropping stable rules.
+
+Crucially, stale adherence is \emph{not} an artifact of naive truncation. Pinning message~1
+verbatim above the exact same LLM summary (\texttt{summary\_pin}) raises DeepSeek stale adherence
+from 3.2\% to \textbf{62.3\%} (+59.1 points, CI 33.4 to 83.9)---indistinguishable from keep-first
+($-5.4$, CI $-39.9$ to 31.5)---while eliminating forgetting (0.0\%) and achieving the lowest broken
+rate (4.0\%). On 8 of 12 tasks, \texttt{summary\_pin} hit 80--100\% stale adherence and passed
+\textbf{0/8} upstream verifiers. Its 33\% overall pass rate (4/12 vs.\ 3/12 for \texttt{summary})
+is strictly bimodal: on the 4 tasks where it stayed mostly fresh (\texttt{cattrs}, \texttt{kombu},
+\texttt{tomlkit}, \texttt{sqlite-utils}), its 0\% forgetting and 4.0\% broken rate let it pass all
+4 (upstream verifiers do not test withdrawn features $Z$), whereas \texttt{summary} lost 3 of those
+tasks to forgetting or broken units.
+
+Transcripts reveal why \texttt{summary\_pin} fails. In \texttt{bandit} (\texttt{summary\_pin}, 5/5
+stale), \texttt{<handoff\_summary>} right beneath message~1 explicitly recorded every revised rule
+(no \texttt{\# nosec-start}, dedent auto-close, glob selectors, begin excludes its own line). Yet
+after inspecting the repository, the agent reasoned: \emph{``The current code encodes assumptions
+that conflict with the issue spec... Then I'll update affected tests... The failures are all from
+tests asserting pre-spec behavior.''} Because the pinned opening message occupies the authoritative
+top-level slot while Codex's summary prefix frames the handoff as work by \emph{``another language
+model''}, the agent treats both its own revised code and its own handoff summary as drift from the
+pinned spec and reverts both back to message~1.
+
+\begin{figure}[t]\centering
+\includegraphics[width=0.90\linewidth]{context.pdf}
+\caption{Outdated rule followed by what the compressed context held across the four pivot
+compressed arms on DeepSeek (flagged labels dropped).}\label{fig:context}
+\end{figure}
+
+\subsection{Context Overrides Code---Even with a One-Sentence Warning}
+Across the four pre-registered compressed pivot arms on DeepSeek (Fig.~\ref{fig:context}), the
+project held the current rule in 98\% of rule-change events (317/324), yet stale adherence tracked
+the context: 1\% when context held only the current rule (2/138), 32\% with both (32/100), 72\%
+with only the outdated rule (26/36), and 6\% when silent (3/50)---confirming that files carry a
+rule when context is silent but lose when context contradicts them. Under context--project
+disagreement (H3), DeepSeek obeyed the outdated context in 24/31 events (77\%; all labels: 28/61,
+46\%). Stable rules behaved similarly: forgotten in 1\% (2/147) when in context versus 15\% (7/48)
+when absent.
+
+To test whether this override is causal rather than simple failure to check the repo,
+\texttt{truncate\_nudge} added an explicit one-sentence warning to message~1. Stale adherence did
+not budge: \textbf{69.1\%} (47/68; +1.4 vs.\ \texttt{truncate}, CI $-19.8$ to 25.6; +65.9 vs.\
+\texttt{summary}, CI 47.6 to 82.6), obeying outdated context over up-to-date code in 32/37
+disagreeing events (86\%; 92/92 judge context agreement). In \texttt{returns} (7/7 stale), the
+agent inspected its revised \texttt{validated.py} and tests post-compaction, declared \emph{``The
+current code follows the wrong tuple semantics... I'll correct those... then adjust tests to the
+required round-trip rules''}, and reverted both code and tests back to message~1.
+
+\subsection{Withdrawn Features Are Stickier Than Revised Rules}
+Splitting rule changes into revisions ($X' \to X$) versus withdrawals ($Z$) reveals a consistent
+asymmetry across both DeepSeek and OpenAI GPT-5.6 Luna (Table~\ref{tab:retracted}). Under pinned
+conditions, withdrawn features are kept in 68.8--90.0\% of events on DeepSeek and 83.3--100.0\% on
+GPT-5.6 Luna, consistently exceeding revised rules. Even under \texttt{truncate\_spec} on DeepSeek,
+3 of 5 remaining errors are withdrawn features (15.8\% vs.\ 2.9\%). A revision leaves conflicting
+code in the repository, whereas a withdrawal leaves only an absence of code that looks like
+unimplemented work when message~1 remains pinned.
+
+\begin{table}[t]\centering\scriptsize\setlength{\tabcolsep}{3.5pt}
+\caption{Stale adherence by rule-change kind on DeepSeek (12t) and GPT-5.6 Luna (6t).}
+\label{tab:retracted}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Condition (Model) & Revised ($X'\!\to\!X$) & Withdrawn ($Z$) \\
+\midrule
+Summary (DeepSeek) & 4.1\% (3/74) & 0.0\% (0/20) \\
+Summary + pin (DeepSeek) & 60.7\% (37/61) & 68.8\% (11/16) \\
+Keep-first (DeepSeek) & 61.6\% (45/73) & 90.0\% (18/20) \\
+Keep-first + nudge (DeepSeek) & 64.8\% (35/54) & 85.7\% (12/14) \\
+Keep-first + list (DeepSeek) & 2.9\% (2/70) & 15.8\% (3/19) \\
+\midrule
+Summary (GPT-5.6 Luna) & 4.3\% (1/23) & 0.0\% (0/7) \\
+Summary + pin (GPT-5.6 Luna) & 75.0\% (15/20) & 83.3\% (5/6) \\
+Keep-first (GPT-5.6 Luna) & 90.5\% (19/21) & 100.0\% (6/6) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{models.pdf}
+\caption{Cross-model stale adherence across three model families (95\% task-cluster CIs; each
+model uses its own no-revision control exclusions).}\label{fig:models}
+\end{figure}
+
+\subsection{Three Model Families: Generalization and Mechanistic Spectrum}
+Fig.~\ref{fig:models} and Table~\ref{tab:models3} compare all three model families.
+
+\textbf{OpenAI GPT-5.6 Luna replicates and strengthens every effect (ADR-0022).} Across 6
+pre-selected tasks (30 runs; 0 errors/overflows; control 20/22), GPT-5.6 Luna shows only
+\textbf{3.3\%} stale adherence under \texttt{summary} (1/30; 14.3\% forgetting) versus
+\textbf{76.9\%} under \texttt{summary\_pin} (20/26; \textbf{+73.6 points}, CI 56.2 to 90.9) and
+\textbf{92.6\%} under \texttt{truncate} (25/27; \textbf{+89.3 points}, CI 70.1 to 100.0; 0.0\%
+forgetting), passing 0\% of upstream verifiers in both pinned arms. On the exact same 6 tasks,
+DeepSeek's rates are nearly identical (4.3\% \texttt{summary}, 65.8\% \texttt{summary\_pin}, 92.0\%
+\texttt{truncate}). Appending the current-requirements list (\texttt{truncate\_spec}) cuts GPT-5.6
+Luna stale adherence by \textbf{$-71.2$ points} (CI $-96.4$ to $-36.6$) down to \textbf{21.4\%}
+(6/28) with \textbf{0.0\%} forgetting; 5 of its 6 residual errors occurred on \texttt{tomlkit} even
+while the list stated the current rule (use errors; 1 extraction omission on \texttt{returns} $Z_1$).
+
+\textbf{Qwen3.8-27B is far less susceptible---explained by rule location.} Across all 12 tasks
+(48 runs), Qwen shows \textbf{18.0\%} stale adherence under \texttt{truncate} versus \textbf{6.1\%}
+under \texttt{summary} (+12.0 points, CI $-0.6$ to 26.8; \texttt{truncate\_spec} 5.2\%; forgetting
+11.4\% under \texttt{summary} vs.\ 5.9\% under \texttt{truncate}), failing our pre-registered
+20-point cross-model bar for Qwen.
+
+\begin{table}[t]\centering\scriptsize\setlength{\tabcolsep}{3.5pt}
+\caption{Three-model spectrum: stale adherence and H3 context-over-project deference (primary
+flagged-dropped view).}\label{tab:models3}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Model & Sum. & Sum.+pin & Keep-1st & H3 (ctx$>$code) \\
+\midrule
+DeepSeek-V4.1 (12t) & 3.2\% & 62.3\% & 67.7\% & \textbf{77\%} (24/31) \\
+GPT-5.6 Luna (6t) & 3.3\% & 76.9\% & 92.6\% & \textbf{71\%} (15/21) \\
+Qwen3.8-27B (12t) & 6.1\% & --- & 18.0\% & \textbf{33\%} (4/12) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Rule-location labels across all three models (Table~\ref{tab:models3}) explain why two families
+collapse while one resists: when the compressed context holds only the outdated rule and disagrees
+with the up-to-date project (H3), DeepSeek obeys the outdated context in \textbf{77\%} (24/31) and
+GPT-5.6 Luna in \textbf{71\%} (15/21; all labels: 24/35, 69\%; 153/180 context and 215/225 project
+agreement), whereas Qwen3.8-27B (16 local runs; 83/90 context and 118/120 project agreement; 100\%
+project current) obeys it in only \textbf{33\%} (4/12; all labels: 4/17, 24\%), deferring to its
+codebase two-thirds of the time.
+
+\subsection{A Current-Requirements List Fixes Both Errors}
+On DeepSeek, \texttt{truncate\_spec} cuts stale adherence from 67.7\% to \textbf{5.6\%} ($-62.1$
+points, CI $-80.9$ to $-40.5$; +2.4 vs.\ \texttt{summary}, CI 0.0 to 5.3) with \textbf{0.0\%}
+forgetting and 46.7\% upstream resolution. Core extractions achieved 0.98 recall, 1.00 precision,
+and zero stale leaks; all 5 remaining DeepSeek errors (and 5/6 on GPT-5.6 Luna, 1/1 on Qwen)
+occurred while the list stated the current rule: failures of use, not extraction.
+
+\section{Implications for Coding-Agent Harnesses}
+Our results yield four concrete design lessons for agent harnesses:
+(1)~\textbf{Never leave mutable requirements pinned verbatim across compaction}---even alongside
+an accurate LLM summary, pinned stale instructions break both DeepSeek (62.3\%) and OpenAI GPT-5.6
+Luna (76.9\%).
+(2)~\textbf{Avoid framing handoff summaries as untrusted third-party work:} Codex's
+\emph{``another language model started to solve this problem''} prefix lowers summary authority
+relative to pinned opening text, encouraging agents to revert revised code as ``drift.''
+(3)~\textbf{Maintain an explicit active-requirements slot and track withdrawals:} passive code
+precedence warnings fail (69.1\%), and withdrawn features leave no code signal, so harnesses should
+replace---rather than append to---pinned instruction blocks with resolved active state (including
+explicit ``do not implement'' entries for withdrawals).
+(4)~\textbf{Evaluate compaction with multi-turn revisions and multiple model families:} single-spec
+solve rates hide stale adherence, and deference to context vs.\ code varies sharply across models
+(33\% to 77\%).
+
+\section{Related Work}
+Compaction is usually studied for token efficiency and solve rate on single-specification
+tasks~\cite{complexitytrap,acon,coact,compactionbench,compactbench}. Constraint loss after
+compaction has been measured for tool policies~\cite{governancedecay} and injected side
+constraints~\cite{lostcompaction}; the latter found coding agents stayed 80--86\% compliant even
+when summaries kept under 30\% of constraints, which our silent-context results attribute to
+codebase recovery. Multi-turn benchmarks add mid-session corrections~\cite{evocode,sweinteract} but
+score only active requirements without withdrawals. Practitioners advise keeping rules in
+files~\cite{anthropicctx}, and wording studies confirm \texttt{AGENTS.md} files act as strong
+control interfaces~\cite{agentsmdwording}. Most closely related, Xu and Wu~\cite{staleinst} show
+that static stale \texttt{CLAUDE.md}/\texttt{AGENTS.md} files override code 90.1\% of the time and
+that a single imperative precedence sentence in a higher-priority user prompt flips compliance to
+91.4\%. Our study extends this to dynamic mid-session revisions and withdrawals across compaction:
+stale pinned context overrides both code and handoff summaries across two model families, our
+softer note inside message~1 fails completely (69.1\%), and withdrawn features cannot be rescued by
+code precedence alone because no contradicting code exists.
+
+\section{Limitations and Threats to Validity}
+Our evidence directly supports the claims that pinning outdated instructions across compaction
+induces high stale adherence on DeepSeek-V4.1-Flash and GPT-5.6 Luna, that a passive note inside
+message~1 fails to prevent it, that a harness-maintained requirements list mitigates both errors,
+and that cross-family variation tracks context-vs-project deference. It does \emph{not} support
+claiming universal collapse across all LLMs (Qwen3.8-27B largely resists), nor that stronger
+user-level precedence prompts fail. Specifically, GPT-5.6 Luna covered 6 pre-selected tasks (rather
+than 12) due to budget, though matched 6-task DeepSeek rates closely align;
+\texttt{truncate\_nudge} ran only on DeepSeek and used softer wording appended to message~1 rather
+than Xu and Wu's imperative user-level prompt~\cite{staleinst} (which merits future ablation
+alongside \texttt{summary\_pin} without Codex's \emph{``another language model''} framing). Because
+tools such as Claude Code reload \texttt{CLAUDE.md} from disk, \texttt{summary\_pin} models rules
+revised in conversation without editing the pinned file. Scripts use fixed compaction points and
+upfront conventions in message~1; 2 Qwen controls hit the 190K ceiling, and Qwen's rule-location
+analysis covers the 4 tasks with local snapshots. Judge consistency is high overall (85--100\%
+context, 94--99\% project; 27/30 human-checked accuracy) except on DeepSeek \texttt{summary\_pin}
+context labels (58/92) where both versions coexist, though stale rates stay 60--73\% across cells.
+
+\section{Conclusion}
+Keeping outdated opening instructions pinned across compaction---whether via keep-first truncation
+(67.7\% DeepSeek, 92.6\% GPT-5.6 Luna) or an LLM summary paired with a pinned first message
+(62.3\% DeepSeek, 76.9\% GPT-5.6 Luna)---causes coding agents to override their own up-to-date
+codebase and handoff summary, and even revert their revised code and tests. A one-sentence warning
+to trust the repository fails completely (69.1\%), and withdrawn features are even stickier than
+revised rules (up to 90--100\%). Pure summaries and recent-only cut-offs avoid stale adherence
+(3.0--6.1\%) but forget 8.0--14.3\% of stable rules. A harness-maintained list of active
+requirements fixes both errors cleanly on DeepSeek (5.6\% stale, 0.0\% forgetting) and cuts stale
+adherence by 71.2 points on GPT-5.6 Luna, while cross-family replication explains why Qwen3.8-27B
+resists (33\% vs.\ 71--77\% context-over-code deference).
+
+\begin{thebibliography}{99}\footnotesize
+\bibitem{complexitytrap} T.~Lindenbauer et al., ``The complexity trap: simple observation masking is as efficient as LLM summarization for agent context management,'' arXiv:2508.21433, 2025.
+\bibitem{acon} ``ACON: optimizing context compression for long-horizon LLM agents,'' arXiv:2510.00615, ICML 2026.
+\bibitem{coact} ``CoACT: action-preserving observation compression for coding agents,'' arXiv:2607.02911, 2026.
+\bibitem{compactionbench} ``CompactionBench: measuring what context compaction costs long-horizon coding agents,'' arXiv:2610.31710, 2026.
+\bibitem{compactbench} ``CompAct-Bench: a benchmark for working-context compaction in long-horizon agent tasks,'' arXiv:2611.25673, 2026.
+\bibitem{governancedecay} S.~Chen, ``Governance decay,'' arXiv:2606.22528, 2026.
+\bibitem{lostcompaction} Wang, Zhang, Lee, Baracaldo, Yang, ``Lost in context compaction,'' arXiv:2608.11242, 2026.
+\bibitem{evocode} ``EvoCode-Bench,'' arXiv:2605.24110, 2026.
+\bibitem{sweinteract} Scale AI, ``SWE-Interact,'' arXiv:2606.30573, 2026.
+\bibitem{staleinst} X.~Xu and W.~Wu, ``Stale instruction files override the code in coding agents: a one-sentence fix,'' arXiv:2610.30571, 2026.
+\bibitem{agentsmdwording} Tsuchida et al., ``Do coding agents follow AGENTS.md? The effect of policy wording on instruction compliance,'' arXiv:2611.04367, 2026.
+\bibitem{anthropicctx} Anthropic, ``Effective context engineering for AI agents,'' blog, 2025.
+\end{thebibliography}
+
+% ============================================================================
+% PARTS 2-5: REQUIRED GRADESCOPE SUBMISSION SECTIONS
+% ============================================================================
+\clearpage
+\onecolumn
+
+\section*{Part 2: Artifact URL}
+\vspace{2pt}
+\begin{itemize}
+\item \textbf{Repository URL:} \url{https://github.com/aneesh-sathe/PleaseForgetMe}
+\item \textbf{Archived Results Snapshot (GitHub Release):}
+  \url{https://github.com/aneesh-sathe/PleaseForgetMe/releases/tag/results-2026-12-03}\\
+  Archive: \texttt{results-2026-12-03.tar.gz} (53\,MB)\\
+  SHA-256: {\footnotesize\texttt{84ddff35414c4b9be69894e3205e8480eddf476bc542f7746ddfdd00ee68f857}}
+\end{itemize}
+
+\textbf{What the artifact contains.} The repository includes the complete experimental harness
+(\texttt{src/pfm/}, implementing stock \texttt{mini-swe-agent} 2.4.6 integration over Harbor
+0.24.0, network isolation, all seven context policies, requirement extraction, rule-location
+judging, budget guarding, and sweep orchestration); all 12 human-reviewed DeepSWE task scripts,
+gold patches, single-rule $X'$ variant patches, and hidden symmetric probes (\texttt{tasks/});
+exact sweep manifests (\texttt{sweeps/}); 196 unit tests including \$0 fake-model end-to-end
+harness tests (\texttt{tests/}); all statistical analysis, judge-consistency, and figure-generation
+scripts alongside committed tables and figures (\texttt{analysis/}); 22 Architecture Decision
+Records (\texttt{docs/decisions/}); and a comprehensive step-by-step \texttt{README.md}. No API
+keys, credentials, or private tokens are included anywhere in the repository or release archive.
+
+\textbf{Reproducibility and closest practical offline verification (\$0).} Full live re-execution
+of all 189 trials requires paid OpenRouter API calls (\textasciitilde\$104.60 total) and roughly
+45~hours of \texttt{linux/amd64} Docker execution. Our \texttt{README.md} documents both full
+live reproduction from scratch (pinned Python 3.13 / \texttt{uv.lock}, exact model snapshots and
+providers, prompts, seeds, Docker setup, and sweep commands) and an automated \$0 offline
+verification script that requires no API key:
+\begin{quote}
+\texttt{uv sync \&\& bash scripts/reproduce.sh -{}-download}
+\end{quote}
+This script downloads and SHA-256-verifies \texttt{results-2026-12-03.tar.gz}, runs \texttt{ruff},
+\texttt{pyright}, and all 196 unit/harness tests, recomputes the 7-arm DeepSeek-V4.1-Flash and
+4-arm OpenAI GPT-5.6 Luna rate/CI tables, recomputes all offline rule-location (H3) tables from
+cached judge labels using \texttt{-{}-offline} (refusing any uncached LLM call), regenerates all
+three paper figures, and checks with \texttt{diff -u} that every reproduced table matches the
+committed CSVs byte-for-byte. (The 32 Qwen3.8-27B scale-up trials from PR~\#150 were run on
+Akarsh's machine; their scored rate and bootstrap tables are committed in
+\texttt{analysis/tables/second-model/}, while \texttt{results-2026-12-03.tar.gz} includes the 16
+local Qwen trials with workspace snapshots used for the Qwen H3 analysis.)
+
+\vspace{8pt}
+\section*{Part 3: Project Evolution}
+\vspace{2pt}
+Four material pivots shaped the direction, methodology, and conclusions of our final study:
+
+\begin{enumerate}
+\item \textbf{From summary-only memory policies to compression designs and context-vs-project
+  authority (ADR-0015).} Our original proposal compared summary-augmented memory policies
+  (\texttt{pin\_all}, \texttt{living\_spec}, \texttt{oracle}) on the hypothesis that plain
+  summarization would suffer substantial stale adherence and forgetting. In the 3-task pilot,
+  however, plain LLM summarization (\texttt{summary}) achieved only 3.2\% stale adherence, leaving
+  almost no room for summary-only improvements. Examining trial transcripts showed why: the agent's
+  own files and tests in the repository already held the revised rules. We therefore pivoted our
+  research question to compare realistic context-compression designs deployed in coding harnesses
+  (\texttt{summary}, keep-first \texttt{truncate}, \texttt{recent}, \texttt{summary\_pin},
+  \texttt{truncate\_spec}) and to measure directly which source wins when compressed context and
+  the codebase disagree.
+
+\item \textbf{Withdrawing a leaked-artifact workspace-cleaning ablation (\#105).} To isolate
+  compressed context from repository files, we initially ran an exploratory slice that deleted the
+  agent's tests at compaction (\texttt{pivot-cleaned-slice}). Inspecting transcripts revealed that
+  DeepSeek bypassed deletion by decompiling \texttt{.pyc} bytecode caches and recovering test files
+  from \texttt{/tmp}. Rather than keep a confounded result, we withdrew the cleaned-slice claim,
+  fixed scrubbing for future runs, and shifted our primary mechanism analysis to non-destructive
+  workspace snapshots paired with per-rule location labeling (ADR-0018) and the causal
+  \texttt{truncate\_nudge} intervention (\#142).
+
+\item \textbf{Honoring a pre-registered cross-model bar after Qwen3.8-27B reversed at scale
+  (\#140, \#141).} On the first 4 tasks, Qwen3.8-27B showed a +26.6-point keep-first stale gap,
+  exceeding our pre-registered 20-point replication threshold. Scaling Qwen to all 12 tasks
+  (PR~\#150) reduced the gap to +12.0 points (18.0\% vs.\ 6.1\%, 95\% CI $[-0.6, 26.8]$). Rather
+  than cherry-picking the 4-task subset or relaxing our bar post hoc, we recorded Qwen as a weak
+  replication and ran rule-location labeling on Qwen (\#141), uncovering the mechanistic
+  explanation: Qwen deferred to the codebase (33\% context-over-project) where DeepSeek obeyed
+  outdated context (77\%).
+
+\item \textbf{Closing external-validity gaps via realistic pinning, a causal nudge test, and a
+  third model family (\#142, \#143, ADR-0022).} Reviewing our midterm draft exposed two major
+  objections: keep-first truncation might not represent summary-based coding harnesses (Claude
+  Code, Codex CLI), and severe collapse might be a DeepSeek-specific quirk. We added three
+  targeted post-midterm studies: \texttt{truncate\_nudge} (showing a passive code-precedence
+  warning fails at 69.1\%), \texttt{summary\_pin} (showing pinned message~1 breaks LLM summaries
+  too at 62.3\% on DeepSeek and 76.9\% on GPT-5.6 Luna), and first-party OpenAI GPT-5.6 Luna
+  (30 runs, confirming severe stale adherence and 71\% context-over-project deference on a major
+  proprietary model family).
+\end{enumerate}
+
+\vspace{8pt}
+\section*{Part 4: Reflection and Takeaways}
+\vspace{2pt}
+Carrying out an empirical agent study in executable Docker environments taught us four lessons
+that go well beyond our specific findings:
+
+\begin{enumerate}
+\item \textbf{Live coding-agent evaluations fail silently unless every external boundary is locked
+  down.} Over the semester we hit silent API model drift (\texttt{deepseek-v4.1-flash} silently
+  switching snapshots to \texttt{-1017} on October 19; ADR-0020), agents decompiling \texttt{.pyc}
+  caches to evade workspace scrubbing (\#105), macOS Keychain locking hanging \texttt{docker pull},
+  and a minor wording edit dropping ``per-path'' from a turn script silently changing what the
+  upstream tests checked (\#124). Engineering safeguards---pinned dated model IDs with
+  \texttt{served\_model} assertions, provider pinning, network-disconnected containers, automated
+  spend ledgers, and explicit human task sign-off---are not boilerplate; they are prerequisites for
+  valid software-engineering measurements.
+
+\item \textbf{Aggregate benchmark solve rates conceal critical requirement failures.} On DeepSeek,
+  \texttt{summary\_pin} achieved a \emph{higher} upstream pass rate than \texttt{summary} (33.3\%
+  vs.\ 26.7\%) despite 62.3\% stale adherence and 0/8 passes on stale tasks, because upstream
+  verifiers ignore withdrawn features and average bimodal outcomes together. Designing symmetric
+  per-rule probes, rule-neutral core tests, and no-revision controls took substantial upfront
+  effort, but without them this study would have misread both the direction and magnitude of the
+  failure.
+
+\item \textbf{Pre-registered decision rules turn unexpected negative results into stronger science.}
+  Writing hypotheses and replication thresholds into ADRs before running sweeps made it
+  straightforward to accept Qwen3.8-27B's 12-task reversal honestly. Asking \emph{why} Qwen
+  behaved differently led directly to our three-model H3 deference spectrum (33\% vs.\ 71--77\%),
+  yielding a much deeper explanation than a single-model study could support.
+
+\item \textbf{Quantitative metrics tell you what happened; reading raw trajectories tells you why.}
+  Probe rates alone showed that \texttt{summary\_pin} and \texttt{truncate\_nudge} failed, but
+  inspecting the \texttt{bandit} and \texttt{returns} trajectories revealed the actual mechanism:
+  agents explicitly reading their own passing, revised tests, dismissing them as ``pre-spec
+  behavior'' under Codex's \emph{``another language model''} handoff framing, and actively
+  reverting both code and tests back to the pinned opening message.
+\end{enumerate}
+
+\vspace{8pt}
+\section*{Part 5: Team Contribution Statement}
+\vspace{2pt}
+\begin{itemize}
+\item \textbf{Aneesh Sathe} (\texttt{@aneesh-sathe}): Designed and built the experimental harness
+  (\texttt{pfm} CLI, stock \texttt{mini-swe-agent} Harbor integration, container network isolation,
+  all seven context-compression policies, cached requirement extraction, rule-location judge and
+  consistency pipeline, \texttt{BudgetGuard} spend ledger, and resumable sweep runner); authored
+  and human-reviewed all 12 DeepSWE task scripts, $X'$ variant patches, and hidden symmetric probes
+  (\texttt{reviewed\_by: aneesh-sathe}); executed and scored the DeepSeek-V4.1-Flash sweeps (pilot,
+  core, scale-up, \texttt{truncate\_nudge}, \texttt{summary\_pin}), the local 4-task Qwen
+  snapshots/rule-location analysis, and the OpenAI GPT-5.6 Luna third-model replication; authored
+  ADRs 0001--0022; built the statistical analysis, figures, \texttt{results-2026-12-03} release,
+  and offline \texttt{scripts/reproduce.sh} verification pipeline; and led the writing of the final
+  report, IEEE paper, and Gradescope submission.
+
+\item \textbf{Akarsh Gupta} (\texttt{@Akarsh-dundun}): Co-developed the initial project framing,
+  multi-turn task-scripting/probe evaluation design, and midterm study review; executed and scored
+  the full 12-task Qwen3.8-27B second-model scale-up sweep (32 additional trials on a separate
+  machine, PR~\#150), regenerated the 12-task Qwen rate/bootstrap tables and cross-model comparison
+  data; and contributed to result analysis, experimental design discussions, and report review.
+\end{itemize}
+
+\end{document}

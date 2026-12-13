@@ -80,16 +80,20 @@ with `truncate_spec` cutting stale adherence by 71.2 pts to 21.4% (0% forgetting
 labels explain the three-model spectrum: under context-project contradiction, DeepSeek (77%) and
 GPT-5.6 Luna (71%) obey outdated context whereas Qwen defers to the codebase (33%).
 
-## Resume here (as of 2026-12-03; update when you finish or pick up work)
-Phase P5' complete for the Dec 7 course research artifact (all 3 model families done and merged).
+## Resume here (as of 2026-12-12; update when you finish or pick up work)
+Phase P5' complete for the Dec 18 Gradescope Final Report & Artifact submission (all 3 model
+families done, archived, and merged).
 - **Done:** 12-task DeepSeek pivot (#31), 12-task Qwen3.8-27B replication (#140, PR #150), Qwen
   rule-location labels (#141), causal `truncate_nudge` (#142), realistic `summary_pin` (#143),
   third-model **OpenAI GPT-5.6 Luna** replication (ADR-0022, 30 runs + rule-location labels,
-  `analysis/tables/third-model/`), 3-model `analysis/figures/models.*`, finalized Final Report
-  (`docs/report/report.pdf`) and 5-page IEEE paper (`paper/main.pdf`), updated `README.md`.
-- **Remaining chores:** publish a `results-2026-12-03` GitHub release (combining with Akarsh's 32
-  scale-up Qwen runs when synced), rotate/revoke the OpenRouter key (#146), and optionally submit
-  `paper/main.pdf` to a Spring 2027 workshop (e.g., ICLR 2027).
+  `analysis/tables/third-model/`), 3-model `analysis/figures/models.*`, GitHub release
+  `results-2026-12-03`, `$0` offline verification script (`scripts/reproduce.sh`), finalized
+  Gradescope 5-part submission (`docs/submission/final_submission.pdf`), 5-page IEEE paper
+  (`paper/main.pdf`), extended report (`docs/report/report.pdf`), and full reproducibility `README.md`.
+- **Remaining manual chores:** make `aneesh-sathe/PleaseForgetMe` **Public** (or add course staff
+  as collaborators) before Dec 18, upload `docs/submission/final_submission.pdf` to Gradescope,
+  rotate/revoke the OpenRouter key (#146), and optionally submit `paper/main.pdf` to a Spring 2027
+  workshop (e.g., ICLR 2027).
   Task sign-off (`reviewed_by`) is always a human's own handle; an agent never sets it alone.
 - **Rules that bite:** no paid run without the team's OK; launch from the repo root (ledger path);
   keep the machine on power during sweeps (a sleeping Mac pauses runs). Only one machine runs paid
