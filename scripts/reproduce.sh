@@ -13,7 +13,9 @@ ARCHIVE="${RELEASE_TAG}.tar.gz"
 
 if [[ "${1:-}" == "--download" ]]; then
   echo "==> Downloading ${RELEASE_TAG} from GitHub Releases..."
-  gh release download "$RELEASE_TAG" --clobber
+  base="https://github.com/aneesh-sathe/PleaseForgetMe/releases/download/$RELEASE_TAG"
+  curl -fLsS -o "$ARCHIVE" "$base/$ARCHIVE"
+  curl -fLsS -o "$ARCHIVE.sha256" "$base/$ARCHIVE.sha256"
   shasum -a 256 -c "${ARCHIVE}.sha256"
   tar -xzf "$ARCHIVE"
 fi
@@ -87,6 +89,10 @@ echo "--- Qwen3.8-27B (4 tasks with local snapshots, primary --drop-flagged) ---
 uv run python analysis/rule_location.py \
   runs/sweeps/second-model \
   --offline --drop-flagged --out "$OUT_DIR/rule_location_qwen_primary.csv"
+
+echo "==> Checking matched outcomes, task weights and label sensitivity..."
+uv run python analysis/robustness.py | tee "$OUT_DIR/robustness.txt"
+diff -u analysis/tables/robustness.txt "$OUT_DIR/robustness.txt"
 
 echo "==> 5/5 Reproducing all three paper figures (rates, context, models)..."
 uv run python analysis/figures.py \

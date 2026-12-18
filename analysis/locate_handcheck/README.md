@@ -33,11 +33,9 @@ No label class with three or more items is below 80%. The disagreements are bord
   judge spots an outdated project.
 - For withdrawn features, "not implemented anywhere" can be read as `current` or `absent`; both
   raters chose `current` here (H08, H28). The prompt should say which.
-- Labels from the core runs are added when they finish.
 
 **Human adjudication (2026-10-22, `human.csv`).** Aneesh Sathe ruled on the three disagreements and
-sided with the second rater each time: H03 `current`, H29 `current`, H30 `both`. Against these
-rulings the judge is right on 27 of 30 labels (90%) and on 29 of 30 for the analysis variable
-(current rule present or not). The 27 agreements were not separately re-checked by a person. Labels
-from the core and scale-up runs are covered by the consistency check (#116) rather than by a larger
-hand sample; the primary results leave out every label that check flags.
+sided with the second rater each time: H03 `current`, H29 `current`, H30 `both`. This identifies three errors in 30 sampled labels. Only one disagreement
+changed whether the current rule was present. A person did not check the 27 agreements, and the
+sample favored rare labels. We cannot infer overall accuracy from these judgments. The main study
+uses consistency checks and reports conflicts with and without flagged labels.
