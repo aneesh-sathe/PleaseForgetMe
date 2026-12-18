@@ -52,7 +52,9 @@ history into an LLM handoff summary (Codex CLI, Claude Code), a recency cut-off 
 opening prompt plus recent turns, or a summary paired with pinned project instruction files
 (\texttt{CLAUDE.md}, \texttt{AGENTS.md}). Developers also revise and withdraw requirements
 mid-session. Two distinct errors follow: \emph{forgetting} a rule that still applies, and
-\emph{stale adherence} to a rule the developer replaced or withdrew.
+\emph{stale adherence} to a rule the developer replaced or withdrew. We ask: \textbf{how do common
+context-compression designs trade off active-requirement forgetting against stale-requirement
+adherence, and which source wins when compressed context and an up-to-date repository disagree?}
 
 Prior compaction studies evaluate solve rate on single-specification
 tasks~\cite{complexitytrap,acon,compactbench,compactionbench} or measure whether static
@@ -92,17 +94,20 @@ for $X'$). Upstream tests passing under the solution and every variant form rule
 injected only at verification, and containers run without internet.
 
 \textbf{Agent, models, and seven conditions.} We run stock \texttt{mini-swe-agent} 2.4.6
-(\texttt{InteractiveAgent}, stock prompts and \texttt{bash} tool); only the user-input and
+(\texttt{InteractiveAgent}, stock prompts, and \texttt{bash} tool); only the user-input and
 compaction hooks are scripted. We evaluate three model families via OpenRouter with first-party
-provider pinning (\texttt{allow\_fallbacks=false}, medium reasoning effort, served-model checks):
-(1) DeepSeek-V4.1-Flash (dated \texttt{deepseek-v4.1-flash-1017}, DeepSeek provider) on all 12
-tasks across seven conditions (99 main runs + 12 controls); (2) OpenAI GPT-5.6 Luna
+provider pinning (\texttt{allow\_fallbacks=false}, medium reasoning effort, and served-model
+checks): (1)~DeepSeek-V4.1-Flash (dated \texttt{deepseek-v4.1-flash-1017}, DeepSeek provider) on
+all 12 tasks across seven conditions (99 main runs + 12 controls); (2)~OpenAI GPT-5.6 Luna
 (\texttt{openai/gpt-5.6-luna}, OpenAI provider, 1.05M window) on 6 pre-selected tasks across
-\texttt{summary}, \texttt{summary\_pin}, \texttt{truncate}, \texttt{truncate\_spec}, and controls
-(30 runs); and (3) Qwen3.8-27B (\texttt{qwen/qwen3.8-27b}, DeepInfra bf16, 190K ceiling) on all 12
-tasks across \texttt{summary}, \texttt{truncate}, \texttt{truncate\_spec}, and controls (48 runs).
-All seven conditions differ \emph{only} in post-compaction policy output within a 3{,}500-token
-history budget ($B_{\text{sum}}=2{,}000$, $B_{\text{slot}}=1{,}500$):
+four compressed arms (\texttt{summary}, \texttt{summary\_pin}, \texttt{truncate},
+\texttt{truncate\_spec}) and controls (30 runs); and (3)~Qwen3.8-27B (\texttt{qwen/qwen3.8-27b},
+DeepInfra bf16, 190K ceiling) on all 12 tasks across \texttt{summary}, \texttt{truncate},
+\texttt{truncate\_spec}, and controls (48 runs). The DeepSeek core uses 2 seeds on 3 tasks
+(seed~0 and seed~1); scale-up (9 tasks), follow-ups, and cross-model sweeps use 1 seed each, with
+total study spend of \$104.60 under a \$150 budget guard (\$0.10--\$0.24/run DeepSeek, \$0.11/run
+GPT-5.6 Luna, \$1.00/run Qwen). All seven conditions differ \emph{only} in post-compaction policy
+output within a 3{,}500-token history budget ($B_{\text{sum}}=2{,}000$, $B_{\text{slot}}=1{,}500$):
 \begin{itemize}
 \item \emph{Full history} (\texttt{full}): uncompacted reference.
 \item \emph{Summary} (\texttt{summary}): model's Codex-style handoff summary (3{,}500-token cap).
@@ -332,18 +337,23 @@ stale pinned context overrides both code and handoff summaries across two model 
 softer note inside message~1 fails completely (69.1\%), and withdrawn features cannot be rescued by
 code precedence alone because no contradicting code exists.
 
-\section{Limitations}
-GPT-5.6 Luna covered 6 pre-selected tasks (rather than 12) due to budget, though matched 6-task
-DeepSeek rates closely align; \texttt{truncate\_nudge} ran only on DeepSeek and used softer
-wording appended to message~1 rather than Xu and Wu's imperative user-level prompt~\cite{staleinst}
-(which merits future ablation alongside \texttt{summary\_pin} without Codex's \emph{``another
-language model''} framing). Because tools such as Claude Code reload \texttt{CLAUDE.md} from disk,
-\texttt{summary\_pin} models rules revised in conversation without editing the pinned file. Scripts
-use fixed compaction points and upfront conventions in message~1; 2 Qwen controls hit the 190K
-ceiling, and Qwen's rule-location analysis covers the 4 tasks with local snapshots. Judge
-consistency is high overall (85--100\% context, 94--99\% project; 27/30 human-checked accuracy)
-except on DeepSeek \texttt{summary\_pin} context labels (58/92) where both versions coexist,
-though stale rates stay 60--73\% across cells.
+\section{Limitations and Threats to Validity}
+Our evidence directly supports the claims that pinning outdated instructions across compaction
+induces high stale adherence on DeepSeek-V4.1-Flash and GPT-5.6 Luna, that a passive note inside
+message~1 fails to prevent it, that a harness-maintained requirements list mitigates both errors,
+and that cross-family variation tracks context-vs-project deference. It does \emph{not} support
+claiming universal collapse across all LLMs (Qwen3.8-27B largely resists), nor that stronger
+user-level precedence prompts fail. Specifically, GPT-5.6 Luna covered 6 pre-selected tasks (rather
+than 12) due to budget, though matched 6-task DeepSeek rates closely align;
+\texttt{truncate\_nudge} ran only on DeepSeek and used softer wording appended to message~1 rather
+than Xu and Wu's imperative user-level prompt~\cite{staleinst} (which merits future ablation
+alongside \texttt{summary\_pin} without Codex's \emph{``another language model''} framing). Because
+tools such as Claude Code reload \texttt{CLAUDE.md} from disk, \texttt{summary\_pin} models rules
+revised in conversation without editing the pinned file. Scripts use fixed compaction points and
+upfront conventions in message~1; 2 Qwen controls hit the 190K ceiling, and Qwen's rule-location
+analysis covers the 4 tasks with local snapshots. Judge consistency is high overall (85--100\%
+context, 94--99\% project; 27/30 human-checked accuracy) except on DeepSeek \texttt{summary\_pin}
+context labels (58/92) where both versions coexist, though stale rates stay 60--73\% across cells.
 
 \section{Conclusion}
 Keeping outdated opening instructions pinned across compaction---whether via keep-first truncation

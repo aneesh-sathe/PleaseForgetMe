@@ -47,7 +47,7 @@ LABELS = [
     ("outdated", "Outdated\nonly"),
     ("absent", "Neither"),
 ]
-INK, ACCENT, MUTED = "#2B1F20", "#881C1C", "#B9A9A6"
+INK, ACCENT, SECONDARY, MUTED = "#2B1F20", "#881C1C", "#2B4C7E", "#B9A9A6"
 
 
 def load_events(sweeps: list[Path], variant: str | None = None) -> list[dict]:
@@ -285,6 +285,114 @@ def fig_models(first: list[dict], first_excluded: set, second: list[dict], rng) 
     save(fig, "models")
 
 
+def fig_models_three(
+    first: list[dict],
+    first_excluded: set,
+    second_rows: list[dict],
+    third: list[dict],
+    rng,
+) -> None:
+    """Three-model grouped bar chart: DeepSeek (12t), GPT-5.6 Luna (6t), Qwen3.8-27B (12t)."""
+    third_excluded = control_exclusions(to_event(e) for e in third)
+    ds_stale, _ = count_errors(first, first_excluded)
+    g_stale, _ = count_errors(third, third_excluded)
+    qwen_by_arm = {r["arm"]: r for r in second_rows}
+
+    arm_defs = [
+        ("summary", "Summary"),
+        ("summary_pin", "Summary +\npinned msg 1"),
+        ("truncate", "Keep-first\ncut-off"),
+        ("truncate_spec", "Keep-first\n+ list"),
+    ]
+    rows: list[dict] = []
+    for mname, stale_map in (
+        ("DeepSeek-V4.1-Flash (12t)", ds_stale),
+        ("GPT-5.6 Luna (6t)", g_stale),
+    ):
+        for arm, label in arm_defs:
+            if not stale_map[arm]:
+                continue
+            r, lo, hi = rate_ci(stale_map[arm], rng)
+            n = sum(v[0] for v in stale_map[arm].values())
+            d = sum(v[1] for v in stale_map[arm].values())
+            rows.append(
+                {
+                    "model": mname,
+                    "arm": arm,
+                    "label": label.replace("\n", " "),
+                    "stale": r,
+                    "lo": lo,
+                    "hi": hi,
+                    "errors": n,
+                    "events": d,
+                }
+            )
+    for arm, label in arm_defs:
+        if arm in qwen_by_arm:
+            q = qwen_by_arm[arm]
+            rows.append(
+                {
+                    "model": "Qwen3.8-27B (12t)",
+                    "arm": arm,
+                    "label": label.replace("\n", " "),
+                    "stale": float(q["stale"]),
+                    "lo": float(q["lo"]),
+                    "hi": float(q["hi"]),
+                    "errors": int(q["errors"]),
+                    "events": int(q["events"]),
+                }
+            )
+
+    with (OUT / "models.csv").open("w", newline="") as fh:
+        w = csv.DictWriter(
+            fh, fieldnames=["model", "arm", "label", "stale", "lo", "hi", "errors", "events"]
+        )
+        w.writeheader()
+        w.writerows(rows)
+
+    fig, ax = plt.subplots(figsize=(3.6, 1.95))
+    x = np.arange(len(arm_defs))
+    wdt = 0.26
+    series = [
+        ("DeepSeek-V4.1-Flash (12t)", ACCENT),
+        ("GPT-5.6 Luna (6t)", SECONDARY),
+        ("Qwen3.8-27B (12t)", MUTED),
+    ]
+    for i, (mname, color) in enumerate(series):
+        by_arm = {r["arm"]: r for r in rows if r["model"] == mname}
+        xs, vals, err_lo, err_hi = [], [], [], []
+        for j, (arm, _) in enumerate(arm_defs):
+            if arm not in by_arm:
+                continue
+            r = by_arm[arm]
+            offset = (i - 0.5) * wdt if arm == "summary_pin" else (i - 1.0) * wdt
+            xs.append(j + offset)
+            vals.append(r["stale"] * 100)
+            err_lo.append((r["stale"] - r["lo"]) * 100)
+            err_hi.append((r["hi"] - r["stale"]) * 100)
+        ax.bar(
+            xs,
+            vals,
+            wdt,
+            yerr=[err_lo, err_hi],
+            color=color,
+            label=mname,
+            error_kw={"elinewidth": 0.6, "capsize": 1.3, "ecolor": INK},
+        )
+    ax.set_xticks(x, [lbl for _, lbl in arm_defs])
+    ax.set_ylim(0, 105)
+    ax.set_ylabel("Outdated rule followed (%)")
+    ax.legend(
+        frameon=False,
+        loc="lower center",
+        bbox_to_anchor=(0.5, 1.01),
+        ncol=2,
+        fontsize=6.5,
+        columnspacing=0.9,
+    )
+    save(fig, "models")
+
+
 def to_event(e: dict) -> Event:
     keys = ("task_id", "arm", "trial", "variant", "requirement", "kind", "unit", "outcome")
     return Event(**{k: e[k] for k in keys})
@@ -293,8 +401,20 @@ def to_event(e: dict) -> Event:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sweeps", nargs="+", type=Path)
+    parser.add_argument(
+        "--context-sweeps",
+        nargs="*",
+        type=Path,
+        help="sweeps for figure 2 (defaults to `sweeps`)",
+    )
     parser.add_argument("--controls", nargs="*", type=Path, default=[])
-    parser.add_argument("--second-model", type=Path, help="second-model sweep (figure 3)")
+    parser.add_argument("--second-model", type=Path, help="second-model sweep dir")
+    parser.add_argument(
+        "--second-model-csv",
+        type=Path,
+        help="precomputed second-model CSV (e.g. analysis/tables/second-model/qwen_12t.csv)",
+    )
+    parser.add_argument("--third-model", type=Path, help="third-model sweep dir (3-model figure)")
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
     style()
@@ -304,8 +424,34 @@ def main() -> None:
     controls = load_events(args.controls, variant="control")
     excluded = control_exclusions(to_event(e) for e in events + controls)
     fig_rates(events, excluded, rng)
-    fig_context(args.sweeps)
-    if args.second_model:
+    fig_context(args.context_sweeps or args.sweeps)
+    if args.third_model:
+        if args.second_model_csv:
+            second_rows = list(csv.DictReader(args.second_model_csv.open()))
+        elif args.second_model:
+            second_ev = load_events([args.second_model])
+            second_excl = control_exclusions(to_event(e) for e in second_ev)
+            q_stale, _ = count_errors(second_ev, second_excl)
+            second_rows = []
+            for arm, label in ARMS:
+                if not q_stale[arm]:
+                    continue
+                r, lo, hi = rate_ci(q_stale[arm], rng)
+                second_rows.append(
+                    {
+                        "arm": arm,
+                        "label": label,
+                        "stale": r,
+                        "lo": lo,
+                        "hi": hi,
+                        "errors": sum(v[0] for v in q_stale[arm].values()),
+                        "events": sum(v[1] for v in q_stale[arm].values()),
+                    }
+                )
+        else:
+            second_rows = []
+        fig_models_three(events, excluded, second_rows, load_events([args.third_model]), rng)
+    elif args.second_model:
         fig_models(events, excluded, load_events([args.second_model]), rng)
     print(f"figures -> {OUT}")
 

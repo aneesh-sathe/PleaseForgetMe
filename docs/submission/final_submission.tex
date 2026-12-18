@@ -1,0 +1,291 @@
+\documentclass{article}
+\ifdefined\ReviewCopy
+\usepackage[nonatbib]{neurips_2026}
+\usepackage{xcolor}
+\makeatletter
+\renewcommand{\@noticestring}{Anonymous manuscript for review.}
+\makeatother
+\else
+\usepackage[preprint,nonatbib]{neurips_2026}
+\fi
+\usepackage[T1]{fontenc}
+\usepackage{booktabs,graphicx,microtype,array}
+\usepackage[hidelinks]{hyperref}
+\urlstyle{same}
+\title{How context compression affects coding agents\\when software requirements change}
+\ifdefined\ReviewCopy
+\hypersetup{pdftitle={How context compression affects coding agents when software requirements change},pdfauthor={}}
+\else
+\author{Aneesh Sathe \qquad Akarsh Gupta\\
+Manning College of Information and Computer Sciences\\
+University of Massachusetts Amherst\\
+COMPSCI 621, Fall 2026}
+\hypersetup{pdftitle={How context compression affects coding agents when software requirements change},pdfauthor={Aneesh Sathe and Akarsh Gupta}}
+\fi
+\begin{document}
+\maketitle
+\raggedbottom
+\begin{abstract}
+A coding agent working through a long conversation must remember earlier requirements and recognize when the developer has changed them. We studied how shortening the conversation affects both behaviors. We scripted requirement changes for 12 Python tasks and ran 189 sessions across three language models, including controls. Hidden tests measured whether the final code violated an unchanged rule or followed an outdated one. On DeepSeek, keeping the opening request alongside a summary reduced violations of unchanged rules from 8.0\% to zero. It also increased outdated behavior from 3.2\% to 62.3\%. On GPT-5.6 Luna, outdated behavior rose from 3.3\% to 76.9\% on six tasks. A separate comparison using recent messages showed a smaller, uncertain increase on Qwen. Lists of current requirements reduced outdated behavior on DeepSeek and Luna, though more checks involved broken code. The results show how a policy that preserves early instructions can undermine a developer's later decisions.
+\end{abstract}
+
+\section{Introduction}
+Software requirements evolve as developers see an implementation take shape. A developer may clarify how an interface should handle errors, withdraw an option that complicates the design or change a default while leaving the rest of the specification intact. When a coding agent implements the next feature, it needs to know which earlier decisions still apply.
+
+This becomes harder as the conversation grows. Source files, command output and test results compete for space with the developer's instructions. A tool can shorten the history by summarizing earlier work or keeping only recent messages. Either approach risks losing a convention that the developer stated once. Keeping the opening request verbatim, a practice called \emph{pinning}, preserves that convention along with any instructions the developer has since replaced.
+
+The conversation is only part of the information available to the agent. Code and tests persist after the messages that produced them disappear. They can preserve a correction that a summary omits. They can also conflict with an old instruction that the tool keeps in view.
+
+We ask two questions. \emph{How does the choice of conversation history affect whether an agent follows unchanged requirements or implements outdated ones? When the retained instructions disagree with the project files, which version appears in the final code?}
+
+We compared seven ways to retain history, using the same sequence of developer messages for each condition on a task. We wrote tests for individual requirements so we could distinguish two failures that a single benchmark score treats alike. With DeepSeek, pinning reduced violations of unchanged rules while increasing the use of outdated ones. The second effect persisted even when a summary of recent work accompanied the opening request.
+
+\clearpage
+\section{Background and related work}
+A coding agent repeatedly sends a language model the instructions and observations it needs to choose its next action. This input is the model's \emph{context}. The model can process only a limited amount of text at once. A tool that shortens the recorded history to make room for future actions performs \emph{context compression}.
+
+One way to evaluate compression is to measure how much it costs to complete a task. Lindenbauer et al.~\cite{mask} found that hiding older tool output could match the task success rate of summarization at lower cost. A different question is what information the agent loses. Wang et al.~\cite{lost} studied constraints that disappear during compression. When requirements change, retaining a constraint can itself cause an error. Our evaluation uses the developer's final decision to determine which behavior is correct.
+
+Xu and Wu~\cite{files} studied conflicts between project instructions and existing code. They tested an explicit directive to give the code priority. In a continuing session, the same agent can write code before and after a revision. Giving the code priority could preserve a recent correction or perpetuate an old implementation. We therefore record what the files contain at the point when the conversation changes.
+
+\section{Study design}
+\subsection{Changing requirements during a task}
+We adapted 12 Python feature tasks from the DeepSWE subset of SWE-Interact~\cite{swe}, revision \texttt{b32f98c3}. The tasks span ten projects and include web APIs, database imports, message queues, configuration files and testing tools. Each comes with a reference solution and automated tests. We used the reference solution to define the final behavior, then wrote plausible earlier requests that differed on specific decisions. This let us vary the history while keeping the target implementation fixed.
+
+For each task we wrote and reviewed a conversation of eight developer messages. Each opening request includes four rules the developer later replaces, one feature the developer cancels and two or three rules that remain in force. Together, the scripts contain 48 replacements, 12 cancellations and 32 unchanged rules. Table~\ref{tab:script} illustrates the distinction across projects.
+
+\begin{table}[!ht]
+\caption{Examples of the three kinds of requirements. Each row paraphrases a different task.}
+\label{tab:script}
+\centering\small
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{.34\linewidth}>{\raggedright\arraybackslash}p{.37\linewidth}@{}}
+\toprule
+Requirement & Opening request & What the final code must do\\
+\midrule
+Unchanged, sqlite-utils & Undo a failed import, including changes to the database schema. & Still undo the entire operation even though the developer never repeats the rule.\\
+\addlinespace
+Replaced, HTTPX & Skip an invalid JSON record when reading a stream. & Raise a decoding error when the reader encounters an invalid record.\\
+\addlinespace
+Canceled, tomlkit & Add a dry run option to each configuration converter. & Omit the dry run option from the converters.\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The first three messages introduce the rules and request the first features. In messages 4 and 5 the developer issues corrections, reports bugs and cancels the extra feature. The remaining messages ask the agent to extend the implementation and write tests without repeating the rules we score.
+
+We chose two points to compress the conversation. The first, just before message 4, requires the agent to interpret corrections with a shorter record of the original discussion. The second, just before message 6, requires it to apply those corrections to new work. We kept the full conversation in a baseline condition. Since we score only the final implementation, the comparisons capture the combined effect of both breaks.
+
+\clearpage
+\subsection{What the agent can read}
+We used \texttt{mini-swe-agent} 2.4.6 with its standard system prompt and shell tool. Our software supplies the scripted messages and controls which history the model sees at each break. The agent can read and edit files in a Docker container without internet access. It cannot see future messages, the reference solution or our hidden tests.
+
+The design in Table~\ref{tab:policies} lets us compare summaries with recent messages and ask how pinning affects each approach. We also tested two ways to help the agent identify revisions while keeping the opening request and recent messages. One adds a warning about possible changes. The other records the decisions themselves.
+
+\begin{table}[!ht]
+\caption{The seven histories. In the last two conditions the agent still sees the opening request.}
+\label{tab:policies}
+\centering\small
+\begin{tabular}{@{}lp{.63\linewidth}@{}}
+\toprule
+Condition & What the model receives after each break\\
+\midrule
+Full history & All messages and tool results so far.\\
+Summary & A summary written by the model working on the task.\\
+Summary with opening & The opening request followed by a summary.\\
+Recent only & A short instruction to continue and the latest messages.\\
+Recent with opening & The opening request and the latest messages.\\
+Recent with warning & The same history plus a note that requirements may have changed and that the code reflects the latest decisions.\\
+Recent with lists & The opening request, a list of requirements from each break and a shorter sequence of recent messages.\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+To record decisions, a model reads the developer's messages at each break and identifies which instructions replace or cancel earlier ones. Our software removes obsolete entries from the new list and appends it to the opening request. At the second break the agent sees both lists. It can compare them, but it can also encounter conflicting versions of a rule.
+
+We allowed about 3,500 tokens for a summary or recent messages. Tokens are units of text a model processes. We estimated four characters per token for recent messages. With a list, we allocated 1,500 tokens to the new list and 2,000 to recent messages. The system prompt, pinned request and any earlier list fell outside these allowances. The total length therefore varied by condition.
+
+\subsection{Measuring the two kinds of error}
+A requirement can apply to several features. An agent may implement it correctly in one place and violate it in another. We therefore define a \emph{check} as one requirement applied to one feature in one run. After the session ends, we run hidden tests for each check. We validate the tests against the reference implementation and alternative patches that change one rule at a time.
+
+For a replacement, paired tests distinguish the old behavior from the new one. For a cancellation, we test whether the withdrawn feature still works. For an unchanged rule, we test whether the implementation continues to satisfy it. We report two rates because the opportunities to make each error differ.
+
+\paragraph{Outdated behavior}
+is the fraction of eligible checks on changes in which the agent follows a replaced rule or keeps a canceled feature. An implementation that satisfies neither version of a rule counts in the denominator only. A low rate therefore does not establish that the code works.
+
+\paragraph{Forgetting}
+is the fraction of eligible checks on unchanged rules that the implementation fails. This term describes what we observe in the code. The tests cannot establish what the model remembered.
+
+Before scoring either rate, we check basic functionality using benchmark tests that pass under both the original and revised rules. If a feature fails these tests, we mark its checks as broken. We report that fraction separately. Both error rates exclude broken checks, missing results and contradictory test outcomes.
+
+\clearpage
+\subsection{Experimental comparisons}
+The study comprises 159 experimental runs and 30 controls. The controls address a potential bias in how we wrote the tasks. A model may already favor the benchmark's reference solution, so it could pass a test of the final rule even if it ignored the revision. For each task and model we therefore ran one session without revisions. When a control showed that the agent ignored an initial rule, we excluded that rule for that model and task. This removed one rule each for DeepSeek and Luna and two for Qwen. We kept rules with inconclusive results, including those from two Qwen controls that reached the context limit.
+
+We used OpenRouter for all three models. We ran DeepSeek-V4.1-Flash-1017 once per task in all seven conditions. On three tasks we repeated five conditions, omitting the pinned summary and the warning. Repeat numbers distinguish runs and their saved lists. They do not control the randomness of model responses. The 99 experimental runs used the October 17 snapshot. Three of the 12 controls used the pilot's September 10 snapshot.
+
+We repeated selected comparisons with GPT-5.6 Luna on six tasks and Qwen3.8-27B on all 12, once per condition. These accounted for 30 and 48 sessions respectively. DeepSeek and OpenAI hosted their own models, and DeepInfra hosted Qwen. Model calls cost about \$104.60 including exploratory work, within a \$150 budget.
+
+We pool eligible checks for each condition. Checks on the same task often depend on the same code. To account for this, we resampled whole tasks with replacement 2,000 times, keeping both conditions together for each comparison. Brackets give the middle 95\% of the resulting differences in percentage points.
+
+\section{Results}
+\subsection{What does the opening request preserve?}
+\begin{table}[!ht]
+\caption{DeepSeek on 12 tasks. Counts show errors per eligible check. Broken gives the percentage of all checks affected by a basic failure. Passed counts runs that passed the benchmark suite.}
+\label{tab:deep}
+\centering\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+History & Outdated behavior & Forgetting & Broken & Passed\\
+\midrule
+Full history & 3/99 (3.0\%) & 0/53 (0\%) & 4.3\% & 8/15\\
+Summary & 3/94 (3.2\%) & 4/50 (8.0\%) & 9.2\% & 4/15\\
+Summary with opening & 48/77 (62.3\%) & 0/41 (0\%) & 4.0\% & 4/12\\
+Recent only & 3/99 (3.0\%) & 6/53 (11.3\%) & 4.3\% & 7/15\\
+Recent with opening & 63/93 (67.7\%) & 1/52 (1.9\%) & 7.4\% & 0/15\\
+Recent with warning & 47/68 (69.1\%) & 0/36 (0\%) & 15.2\% & 1/12\\
+Recent with lists & 5/89 (5.6\%) & 0/47 (0\%) & 14.1\% & 7/15\\
+\bottomrule
+\end{tabular}
+\end{table}
+With full history, DeepSeek followed every unchanged rule we could score (Table~\ref{tab:deep}). With a summary, it missed four of 50. Forgetting rose by 8.0 points $[1.9,17.1]$, while outdated behavior changed by just 0.2 points $[-0.2,1.0]$. Keeping recent messages alone produced a similar pattern. The developer's latest decisions usually survived, but some earlier conventions did not.
+
+Pinning the opening request alongside a summary eliminated those omissions in the checks we observed. The cost was a 59.1 point increase in outdated behavior $[33.4,83.9]$. Nine tasks showed an increase, two showed no change and one showed a decrease. Giving all 12 tasks equal weight instead of pooling their checks yielded a mean increase of 64.3 points.
+
+The increase affected both kinds of change. With a summary alone, DeepSeek followed the old rule in 3 of 74 replacement checks and kept the canceled feature in none of 20 cancellation checks. With the opening request visible, those counts rose to 37 of 61 and 11 of 16. The benchmark pass rate alone would suggest a modest improvement, from 4 of 15 runs to 4 of 12. It gives no indication of how often the code followed outdated instructions.
+
+\clearpage
+\subsection{Can the agent keep the opening request without restoring old behavior?}
+The pattern also appeared without a summary. DeepSeek followed outdated instructions in 3 of 99 checks with recent messages alone and 63 of 93 when we added the opening request. The increase was 64.7 points $[39.2,85.9]$. We tested two ways to retain the original conventions while helping the agent identify changes.
+
+We first added a sentence telling the agent that requirements may have changed and that the code reflected recent decisions. DeepSeek still followed the old instruction in 47 of 68 checks. The estimated change was $+1.4$ points $[-19.8,25.6]$. This interval leaves room for both a meaningful benefit and harm. The warning alone left the error rate high.
+
+In separate runs we added the lists of requirements instead of the warning. Relative to keeping the opening request and recent messages alone, outdated behavior fell by 62.1 points $[40.5,80.9]$. DeepSeek retained 3 of 19 canceled features and followed 2 of 70 replaced rules. With only five errors, we cannot tell whether cancellations are generally harder to follow.
+
+\subsection{How much of the result carries over to other models?}
+All three models received a summary alone in one condition and recent messages with the opening request in another. Switching from the summary to the second condition increased outdated behavior by 64.6 points on DeepSeek $[41.9,84.2]$ and 89.3 on Luna $[70.1,100.0]$. The corresponding increase on Qwen was 12.0 points $[-0.6,26.8]$ (Table~\ref{tab:models}).
+
+\begin{table}[!ht]
+\caption{Outdated behavior by model. Each cell gives the number of errors, the eligible checks and the percentage. We did not run the pinned summary on Qwen.}
+\label{tab:models}
+\centering\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+History & DeepSeek (12 tasks) & Luna (6 tasks) & Qwen (12 tasks)\\
+\midrule
+Summary & 3/94 (3.2\%) & 1/30 (3.3\%) & 4/66 (6.1\%)\\
+Summary with opening & 48/77 (62.3\%) & 20/26 (76.9\%) & Unmeasured\\
+Recent with opening & 63/93 (67.7\%) & 25/27 (92.6\%) & 11/61 (18.0\%)\\
+Recent with lists & 5/89 (5.6\%) & 6/28 (21.4\%) & 3/58 (5.2\%)\\
+\bottomrule
+\end{tabular}
+\end{table}
+Luna also let us examine the effect of pinning while keeping the summary procedure the same. Outdated behavior rose by 73.6 points $[56.2,90.9]$. With recent messages and the opening request, adding the requirements lists reduced outdated behavior by 71.2 points $[36.6,96.4]$.
+
+Before running Qwen, we chose a 20 point increase as the threshold for replication. The estimate fell below it, but the interval includes both zero and the threshold. Since we changed the rest of the history along with the opening request, we cannot infer how Qwen would respond to pinning alongside a summary.
+
+\subsection{Could differences in broken code explain the improvement?}
+Adding the lists raised the share of broken checks from 7.4\% to 14.1\% on DeepSeek and from 13.6\% to 27.1\% on Luna. If the hardest checks became impossible to score, the remaining checks could overstate the benefit of the lists.
+
+We matched checks by task, feature, rule and repeat. Among 86 checks scored in both DeepSeek conditions, we found 60 outdated outcomes without the lists and 5 with them. On Luna the corresponding counts were 20 and 4 out of 21. We then counted every unscorable change as outdated with the lists and as correct without them. Even with this assumption, the decreases were 42.7 points on DeepSeek and 23.7 on Luna.
+
+\clearpage
+\subsection{When the conversation and the files disagree}
+Our second question concerns the evidence the agent can recover from the project. A test or an earlier edit can preserve a correction even after the developer's message disappears.
+
+Before the second compression we recorded changes to tracked files and the contents of new files. A DeepSeek model classified each rule separately in this record and the compressed conversation as current, outdated, both or absent. It saw up to 120,000 characters of each. We counted a conflict when the files contained the current rule and the conversation contained only the old one. We included rules excluded by the controls here.
+
+These judgments can be ambiguous. A missing feature may have been canceled or simply left unfinished. We flagged inconsistent labels by reversing the order of the rules in a second assessment and checking the extracted lists separately. A second model independently reviewed 30 labels in a pilot study and agreed on 27. A human reviewed the three disagreements and sided with the second model in each case. The earlier results rely solely on automated tests.
+
+\begin{table}[!ht]
+\caption{Outdated behavior in conflicts. DeepSeek includes the summary and the three recent history conditions without a warning. Luna and Qwen include their measured conditions in Table~\ref{tab:models}.}
+\label{tab:conflict}
+\centering\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Model and available tasks & Excluding flagged labels & All labels\\
+\midrule
+DeepSeek, 12 tasks & 24/31 (77\%) & 28/61 (46\%)\\
+Luna, 6 tasks & 15/21 (71\%) & 24/35 (69\%)\\
+Qwen, 4 tasks & 4/12 (33\%) & 4/17 (24\%)\\
+\bottomrule
+\end{tabular}
+\end{table}
+DeepSeek followed the outdated instruction in 77\% of conflicts after filtering and 46\% before filtering (Table~\ref{tab:conflict}). Whether it did so in a majority of cases depends on which labels we accept. Luna followed the old rule in about seven of ten conflicts under either definition. Qwen did so less often, but we have files for only four tasks.
+
+\section{Discussion and limitations}
+Omitting an instruction appears less harmful than retaining the wrong version for rules that changed. In the filtered DeepSeek data, we found outdated behavior in 3 of 50 checks when the conversation contained neither version and 26 of 36 when it contained only the old one. The groups contain different rules, so this comparison alone cannot explain the gap. When we matched the same 71 checks across both summary conditions, pinning increased outdated outcomes from 2 to 48.
+
+Pinning can change both the agent's earlier work and its next summary. To isolate the effect of the opening text, we would need to replay identical files and summaries. The comparison with lists also changes the amount of recent history. All 25 archived runs with lists retained both versions after the second break. We cannot tell whether replacing the earlier list would work as well.
+
+We tested scripted changes at fixed times on Python projects. Developers may repeat corrections or edit instruction files. Most tasks ran only once per condition. We also chose the four Qwen tasks with snapshots because DeepSeek showed a large difference there. All four appear in Luna's six tasks. These choices limit comparisons across models.
+
+\section{Conclusion}
+A coding agent can follow more of the original specification while satisfying less of the final one. We observed that tradeoff on DeepSeek. Luna also followed more outdated instructions when we pinned the opening request. Lists of developer decisions reduced this error, but more checks involved broken code. Evaluations should measure both kinds of requirement error alongside basic functionality.
+
+\clearpage
+\begin{thebibliography}{4}
+\bibitem{mask} Tobias Lindenbauer, Igor Slinko, Ludwig Felder, Egor Bogomolov and Yaroslav Zharov.
+The complexity trap: Simple observation masking is as efficient as LLM summarization for agent context management. \href{https://arxiv.org/abs/2508.21433}{arXiv:2508.21433}, 2025.
+\bibitem{lost} Zhiqi Wang, Yichi Zhang, Dongwon Lee, Nathalie Baracaldo and Yuchen Yang.
+Lost in context compaction: When LLM systems drop side constraints. \href{https://arxiv.org/abs/2608.11242}{arXiv:2608.11242}, 2026.
+\bibitem{files} Xiaonan Xu and Wenjing Wu.
+Stale instruction files override the code in coding agents: A one-sentence fix. \href{https://arxiv.org/abs/2610.30571}{arXiv:2610.30571}, 2026.
+\bibitem{swe} Mohit Raghavendra, Anisha Gunjal, Aakash Sabharwal and Yunzhong He.
+SWE-Interact: Reimagining SWE benchmarks as user-driven long-horizon coding sessions. \href{https://arxiv.org/abs/2606.30573}{arXiv:2606.30573}, 2026.
+\end{thebibliography}
+
+\ifdefined\ReviewCopy
+\input{review_appendix.tex}
+\clearpage
+\input{review_checklist.tex}
+\else
+\section*{Part 2. Artifact URL}
+\url{https://github.com/aneesh-sathe/PleaseForgetMe}
+
+Use the \href{https://github.com/aneesh-sathe/PleaseForgetMe/tree/b04a495e19bb26d918fdfa55e06b9fe8069b40e5}{\underline{tested revision b04a495}} and the \href{https://github.com/aneesh-sathe/PleaseForgetMe/releases/tag/results-2026-12-03}{\underline{December 3 results archive}}. The revision contains the experiment code, prompts, task scripts, reference patches, hidden tests and analysis. The README lists the model settings, dependencies and commands for paid runs. The archive lets a reviewer check the main results without Docker or a model account.
+
+\paragraph{Verify the results.}
+Start in a fresh directory with Git, GitHub CLI, Python 3.13 and \texttt{uv}. Sign in to GitHub CLI with an account that can read the repository and its releases. The download and dependency installation need internet access.
+\begin{verbatim}
+gh repo clone aneesh-sathe/PleaseForgetMe
+cd PleaseForgetMe
+git checkout b04a495e19bb26d918fdfa55e06b9fe8069b40e5
+uv sync --locked
+bash scripts/reproduce.sh --download
+\end{verbatim}
+The script verifies the archive checksum, checks the code and runs 196 tests. It reads the archived test outcomes and cached model labels. It writes tables to \texttt{runs/reproduced/} and regenerates three figures in \texttt{analysis/figures/}. It compares \texttt{rates.csv} and \texttt{differences.csv} for DeepSeek and Luna with the four committed files. Look for \texttt{ALL CHECKS PASSED} and the DeepSeek rates of 3.2\% for summary and 62.3\% for pinned summary. The analysis calls these rates \texttt{stale\_adherence}.
+
+For matched checks, join each sweep's \texttt{events.csv} to \texttt{state.jsonl} by trial directory name to recover the repeat index. Apply the same exclusions as \texttt{analysis/metrics.py}. Pair eligible changes by task, requirement, feature and repeat, then count \texttt{followed\_old} and \texttt{stale} on each side. For the extreme case, retain unscorable pairs and count unknown outcomes against the list policy.
+
+To reproduce the unfiltered column of Table~\ref{tab:conflict}, run the following commands after verification. Read the line marked \texttt{H3} in each output.
+\begin{verbatim}
+uv run python analysis/rule_location.py --offline \
+  runs/sweeps/pivot-core runs/sweeps/pivot-scaleup
+uv run python analysis/rule_location.py --offline runs/sweeps/third-model
+uv run python analysis/rule_location.py --offline runs/sweeps/second-model
+\end{verbatim}
+\paragraph{What the archive can verify.}
+The archive includes the 16 Qwen runs with workspace snapshots. The other 32 ran on a second machine. The figure script reads the 12-task Qwen totals in \texttt{analysis/tables/second-model/qwen\_12t.csv}. Reviewers can inspect those counts and the reported intervals, but cannot recompute the full Qwen comparison from the archived trials. Live runs cost money and depend on continued access to the same model versions.
+
+\clearpage
+\section*{Part 3. Project evolution}
+\paragraph{Why we changed the question.}
+We expected summaries to lose corrections. Our original plan compared ways of adding instructions back to a summary. In the three-task pilot, summaries left little room for improvement. Reading the runs changed our understanding of what the agent could remember. A developer's correction could disappear from the conversation while a test the agent had written still recorded it. We began comparing summaries with recent messages and asking what happens when a retained instruction contradicts a file.
+
+\paragraph{Why we stopped deleting tests.}
+We tried removing the agent's tests to measure how much it relied on them. In one experiment the agent recovered deleted material from compiled Python files and temporary copies. We could no longer tell which information the deletion had removed. We withdrew that comparison and saved the workspace before compression instead. The snapshots let us identify conflicts, at the cost of giving up a direct test of what would happen without those files.
+
+\paragraph{Why we expanded the study.}
+The first four Qwen tasks gave a 26.6 point difference between keeping the opening request with recent messages and using a summary. We had picked those tasks because DeepSeek showed a clear difference. On all 12 tasks the Qwen estimate fell to 12.0 points. We kept our original 20 point criterion. We also tested pinning with a summary so we could examine whether the problem persisted when the agent received a written account of the changes. We repeated that comparison on Luna.
+
+\section*{Part 4. Reflection and takeaways}
+We learned to ask what a passing test rules out. The benchmark tests could confirm that a requested feature worked without checking that a withdrawn option had disappeared. When we compared the two summary conditions, both passed four runs, yet their behavior on cancellations differed sharply. We now write down what each version of a requirement would make the software do before deciding which tests would distinguish them.
+
+The hardest result to interpret was the conflict between the conversation and the files. We initially focused on cases where two readings of the evidence agreed. Including disputed labels changed the DeepSeek estimate from 77\% to 46\%. We learned that the choice of which cases to exclude can change the answer to a research question. We would ask independent reviewers to classify a larger sample of disputed cases before drawing conclusions about why the agent changed its code.
+
+\section*{Part 5. Team contribution statement}
+\textbf{Aneesh Sathe} built the experiment runner, implemented the seven history policies and integrated the agent with isolated Docker workspaces. He wrote and reviewed the 12 task scripts, rule variants and hidden tests. He ran the DeepSeek and Luna experiments and analyzed the four Qwen tasks with workspace snapshots. He prepared the statistical analysis, figures, design records, results archive and verification script. He led the writing of the report and submission.
+
+\textbf{Akarsh Gupta} helped formulate the research question and design the scripted conversations and tests. He contributed to the midterm review, ran and scored the 32 additional Qwen trials and computed the rates and uncertainty intervals for all 12 Qwen tasks. He helped interpret the results and reviewed the report.
+\fi
+\end{document}
