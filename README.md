@@ -6,7 +6,7 @@
 
 Coding agents often shorten long conversations by summarizing earlier work or keeping recent messages. We tested what happens when the agent also keeps the developer's opening request word for word, a practice called *pinning*.
 
-On DeepSeek, pinning the opening request alongside a summary reduced violations of unchanged rules **from 8.0% to zero**. It also increased the share of checks that found outdated behavior **from 3.2% to 62.3%**. The same message preserved useful conventions and instructions the developer had since withdrawn.
+On DeepSeek, a summary alone left **4 violations in 50 checks** of unchanged rules. Keeping the opening request alongside the summary left **none in 41 checks**. But that same request also preserved instructions the developer had replaced or withdrawn. On the 71 checks of changed requirements we could score in both conditions, the agent followed outdated instructions **2 times with a summary alone and 48 times with the opening request**.
 
 ## What we found
 
@@ -19,9 +19,9 @@ The table shows how often the final code followed a replaced rule or retained a 
 | Summary alone | 3.2% | 3.3% | 6.1% |
 | Summary with opening request | 62.3% | 76.9% | Not tested |
 | Recent messages with opening request | 67.7% | 92.6% | 18.0% |
-| Same approach with requirements lists | 5.6% | 21.4% | 5.2% |
+| Recent messages with opening request and lists of changes | 5.6% | 21.4% | 5.2% |
 
-The lists helped DeepSeek and Luna follow revisions, but more checks involved broken code. We exclude those checks from the percentages above and report them separately.
+At each break the task model wrote a list of requirements based on the developer's messages. After the second break the agent saw both lists. The lists helped DeepSeek and Luna follow revisions, but more checks involved broken code. We exclude those checks from the percentages above and report them separately.
 
 Qwen showed a smaller difference between a summary and recent messages with the opening request. The estimated increase was 12.0 percentage points, with a 95% confidence interval of −0.6 to 26.8 points.
 
@@ -42,6 +42,8 @@ Each check tests one requirement on one feature in one run. **Forgetting** measu
 
 Pinning alongside a summary increased outdated behavior on nine tasks, decreased it on one and left two unchanged. The pooled increase was 59.1 percentage points, with a 95% confidence interval of 33.4 to 83.9 points.
 
+Three tasks ran twice with a summary alone and once with a pinned summary. Giving each task equal weight yielded a 64.3 point increase. The warning comparison was less consistent. Across checks, the rate rose by 1.4 points. Across the 11 tasks with scorable changes in both conditions, the mean rate fell by 12.2 points.
+
 [Results by task](analysis/tables/final-all/per_task.md) · [Confidence intervals](analysis/tables/final-all/differences.csv) · [Error rates](analysis/figures/rates.png)
 
 </details>
@@ -49,9 +51,9 @@ Pinning alongside a summary increased outdated behavior on nine tasks, decreased
 <details>
 <summary><strong>What happened when the conversation contradicted the code?</strong></summary>
 
-We saved the agent's changes before the second compression. A model then classified which version of each rule appeared in the files and in the shortened conversation. We flagged inconsistent classifications by repeating the assessment in reverse order and checking the extracted lists.
+We saved the agent's changes before the second compression. DeepSeek-V4.1-Flash-1017 then classified which version of each rule appeared in the files and in the shortened conversation. We flagged inconsistent classifications by repeating the assessment in reverse order and checking the extracted lists.
 
-When the conversation contained only the old rule and the files contained the current one, DeepSeek followed the old rule in 24 of 31 checks after filtering. Including disputed cases changed that estimate from 77% to 46%. The answer depends on which classifications we accept. The main error rates above come from hidden tests and do not depend on these judgments.
+Across the four original compressed histories, DeepSeek followed the old rule in 28 of 61 checks where only that version appeared in the conversation and the files contained the current rule. Excluding disputed labels removed 30 checks and changed the estimate from 46% to 77% (24 of 31). A human reviewed only the three disagreements between two models in a separate 30-label pilot and rejected the primary model's label each time. Hidden tests determine the main error rates independently of these labels.
 
 [Classification method](docs/decisions/0018-rule-location-measure.md) · [Reviewer agreement](analysis/locate_handcheck/) · [Results by context](analysis/figures/context.csv)
 
@@ -59,7 +61,7 @@ When the conversation contained only the old rule and the files contained the cu
 
 ## Reproduce the results
 
-**No API key or Docker required.** Use macOS or Linux with Git, Python 3.13, [uv](https://docs.astral.sh/uv/) and a signed-in [GitHub CLI](https://cli.github.com/). Start in a fresh clone so the archive cannot overwrite local trials.
+**No GitHub login, API key or Docker required.** Use macOS or Linux with Git, Python 3.13, [uv](https://docs.astral.sh/uv/) and the command line tools `curl`, `shasum` and `tar`. Start in a fresh clone so the archive cannot overwrite local trials.
 
 ```bash
 git clone https://github.com/aneesh-sathe/PleaseForgetMe.git
@@ -68,7 +70,7 @@ uv sync --locked
 bash scripts/reproduce.sh --download
 ```
 
-The [verification script](scripts/reproduce.sh) downloads the [December 3 archive](https://github.com/aneesh-sathe/PleaseForgetMe/releases/tag/results-2026-12-03), verifies its SHA-256 checksum and runs the code checks and 196 unit tests. It then rebuilds the tables and figures from saved results without calling a model. If the archive is already extracted, run `bash scripts/reproduce.sh`.
+The [verification script](scripts/reproduce.sh) downloads the [December 3 archive](https://github.com/aneesh-sathe/PleaseForgetMe/releases/tag/results-2026-12-03), verifies its SHA-256 checksum and runs the code checks and unit tests. It then rebuilds the tables and figures from saved results without calling a model. If the archive is already extracted, run `bash scripts/reproduce.sh`.
 
 Look for this confirmation at the end of the run.
 
@@ -81,26 +83,19 @@ ALL CHECKS PASSED: reproduced tables match committed tables byte-for-byte.
 | `runs/reproduced/final-all/` | DeepSeek rates and differences across seven conditions |
 | `runs/reproduced/third-model/` | Luna rates and differences across four conditions |
 | `runs/reproduced/rule_location_*.csv` | Which rules appeared in the conversation and files |
+| [`runs/reproduced/robustness.txt`](analysis/tables/robustness.txt) | Matched checks, task weights, prompt lengths and label counts |
 | [`analysis/figures/`](analysis/figures/) | Three figures, each with PDF, PNG and CSV files |
 
-The script compares `rates.csv` and `differences.csv` for DeepSeek and Luna with the four committed files. The archive contains 16 of 48 Qwen runs. The other 32 ran on a second machine, so the comparison figure uses [published counts for all 12 tasks](analysis/tables/second-model/qwen_12t.csv). The archive alone cannot reproduce the full Qwen analysis.
+The script compares `rates.csv` and `differences.csv` for DeepSeek and Luna with the four committed files. It also verifies the sensitivity analyses against the saved text output. The archive contains 16 of 48 Qwen runs. The other 32 ran on a second machine, so the comparison figure uses [published counts for all 12 tasks](analysis/tables/second-model/qwen_12t.csv). The archive alone cannot reproduce the full Qwen analysis.
 
-<details>
-<summary><strong>Download without GitHub CLI</strong></summary>
+### Verify the comparisons in the report
 
-After cloning and running `uv sync --locked`, use these commands in the repository root in place of the download step. They require `curl`, `shasum` and `tar`.
+After extracting the archive, run `uv run python analysis/robustness.py` to repeat just these checks. [The expected output](analysis/tables/robustness.txt) uses the condition names in the [study design](#study-design).
 
-```bash
-tag=results-2026-12-03
-base="https://github.com/aneesh-sathe/PleaseForgetMe/releases/download/$tag"
-curl -fLO "$base/$tag.tar.gz" &&
-curl -fLO "$base/$tag.tar.gz.sha256" &&
-shasum -a 256 -c "$tag.tar.gz.sha256" &&
-tar -xzf "$tag.tar.gz" &&
-bash scripts/reproduce.sh
-```
-
-</details>
+- **Matched checks.** The script pairs the same task, repeat, requirement and feature before it drops unscorable outcomes. With lists, outdated outcomes fell from 60 to 5 among 86 matched DeepSeek checks and from 20 to 4 among 21 Luna checks. The maximum change assigns every unknown outcome against the lists across all 103 and 38 shared checks. The decreases still reach 42.7 and 23.7 percentage points.
+- **Task comparisons.** The script pools checks within each task, then averages the differences across tasks with a denominator on both sides. The direction counts use these same tasks. The main tables pool checks across tasks.
+- **Prompt length.** The script averages the input token count reported for the first response to message 6. The pinned request sits outside the history budget.
+- **Context labels.** Each scorable check on a changed rule contributes one label, including rules excluded by controls. The conflict counts use the four original compressed DeepSeek conditions and all available compressed conditions for Luna and Qwen. The script repeats the counts after control exclusions. It also drops sessions where an earlier developer request survived compression because the labeler stopped reading at the first request marker and may have missed later text.
 
 ## Study design
 
@@ -116,7 +111,7 @@ We adapted tasks from [SWE-Interact](https://github.com/scaleapi/SWE-Interact/tr
 <details>
 <summary><strong>Model versions, prompts and repetitions</strong></summary>
 
-We used Python 3.13. The [lockfile](uv.lock) pins mini-swe-agent 2.4.6, Harbor 0.24.0 and LiteLLM 1.103.4. We used the standard agent prompts and shell tool, with hooks for the scripted developer and history compression. OpenRouter routed each model to one provider with fallbacks disabled. We requested medium reasoning effort.
+We used Python 3.13. The [lockfile](uv.lock) pins mini-swe-agent 2.4.6, Harbor 0.24.0 and LiteLLM 1.103.4. We used the standard agent prompts and shell tool, with hooks for the scripted developer and history compression. OpenRouter routed each model to one provider with fallbacks disabled. We requested medium reasoning effort and left temperature and top-p sampling at provider defaults. The task model wrote its own summaries and lists. DeepSeek-V4.1-Flash-1017 classified the conversation and files for all three models.
 
 | Model ID | Provider | Experimental runs | Controls |
 |:---|:---|---:|---:|
@@ -124,7 +119,7 @@ We used Python 3.13. The [lockfile](uv.lock) pins mini-swe-agent 2.4.6, Harbor 0
 | `openai/gpt-5.6-luna` | OpenAI | 24 | 6 |
 | `qwen/qwen3.8-27b` | DeepInfra | 36 | 12 |
 
-Three DeepSeek controls used the earlier [September snapshot](docs/decisions/0020-model-snapshot.md). We used a 190,000-token limit on Qwen to leave room for output. See the [sweep configurations](sweeps/) for per-model limits and task selections.
+The first three DeepSeek controls used the earlier [September snapshot](docs/decisions/0020-model-snapshot.md). We used a 190,000-token limit on Qwen to leave room for output. See the [sweep configurations](sweeps/) for per-model limits and task selections.
 
 - **History budget.** A summary or recent messages get about 3,500 tokens. With lists, the newest list gets 1,500 and recent messages get 2,000. The system prompt, pinned opening request and any earlier list sit outside this budget. The first list remains visible after the second compression.
 - **Prompts.** Read the [summary instructions](src/pfm/agent/policies.py#L20-L38), [warning](src/pfm/agent/policies.py#L216-L235), [requirements prompt](src/pfm/extract.py#L23-L45) and [classification prompt](src/pfm/locate.py#L23-L42).

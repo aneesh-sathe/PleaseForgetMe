@@ -147,8 +147,8 @@ docs/           submission/ SPEC.md PROPOSAL-v2.md AUTHORING.md decisions/
   ~~~
   (cd docs/submission && tectonic final_submission.tex)
   ~~~
-  Revision b04a495 and release results-2026-12-03 passed offline reproduction. The script compares
-  rates and differences for DeepSeek and Luna. Only 16 of 48 Qwen trials are archived.
+  The public December 3 archive downloads with curl. Run `uv run python analysis/robustness.py`
+  after extraction for matched checks and label sensitivity. Only 16 of 48 Qwen trials are archived.
 - Paired differences use 2,000 task resamples. Figure rates use 4,000. The 27/30 label agreement
   was between two models, with human adjudication of the three disagreements only.
 - SWE-Interact `task.toml` `language` metadata can be wrong (httpx-cookie-store says typescript; it is Python).
