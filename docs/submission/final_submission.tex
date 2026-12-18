@@ -1,27 +1,15 @@
 \documentclass{article}
-\ifdefined\ReviewCopy
-\usepackage[nonatbib]{neurips_2026}
-\usepackage{xcolor}
-\makeatletter
-\renewcommand{\@noticestring}{Anonymous manuscript for review.}
-\makeatother
-\else
 \usepackage[preprint,nonatbib]{neurips_2026}
-\fi
 \usepackage[T1]{fontenc}
 \usepackage{booktabs,graphicx,microtype,array}
 \usepackage[hidelinks]{hyperref}
 \urlstyle{same}
 \title{How context compression affects coding agents\\when software requirements change}
-\ifdefined\ReviewCopy
-\hypersetup{pdftitle={How context compression affects coding agents when software requirements change},pdfauthor={}}
-\else
 \author{Aneesh Sathe \qquad Akarsh Gupta\\
 Manning College of Information and Computer Sciences\\
 University of Massachusetts Amherst\\
 COMPSCI 621, Fall 2026}
 \hypersetup{pdftitle={How context compression affects coding agents when software requirements change},pdfauthor={Aneesh Sathe and Akarsh Gupta}}
-\fi
 \begin{document}
 \maketitle
 \raggedbottom
@@ -234,11 +222,6 @@ Stale instruction files override the code in coding agents: A one-sentence fix. 
 SWE-Interact: Reimagining SWE benchmarks as user-driven long-horizon coding sessions. \href{https://arxiv.org/abs/2606.30573}{arXiv:2606.30573}, 2026.
 \end{thebibliography}
 
-\ifdefined\ReviewCopy
-\input{review_appendix.tex}
-\clearpage
-\input{review_checklist.tex}
-\else
 \section*{Part 2. Artifact URL}
 \url{https://github.com/aneesh-sathe/PleaseForgetMe}
 
@@ -287,5 +270,4 @@ The hardest result to interpret was the conflict between the conversation and th
 \textbf{Aneesh Sathe} built the experiment runner, implemented the seven history policies and integrated the agent with isolated Docker workspaces. He wrote and reviewed the 12 task scripts, rule variants and hidden tests. He ran the DeepSeek and Luna experiments and analyzed the four Qwen tasks with workspace snapshots. He prepared the statistical analysis, figures, design records, results archive and verification script. He led the writing of the report and submission.
 
 \textbf{Akarsh Gupta} helped formulate the research question and design the scripted conversations and tests. He contributed to the midterm review, ran and scored the 32 additional Qwen trials and computed the rates and uncertainty intervals for all 12 Qwen tasks. He helped interpret the results and reviewed the report.
-\fi
 \end{document}

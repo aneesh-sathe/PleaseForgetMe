@@ -24,16 +24,14 @@ A list of current requirements reduced outdated behavior on DeepSeek and Luna co
 
 ---
 
-## Research Documents & Main Outputs
+## Final report and results
 
-- **Gradescope Final Submission (All 5 Parts):** [`docs/submission/final_submission.pdf`](docs/submission/final_submission.pdf) ([source](docs/submission/final_submission.tex))
-- **Standalone 5-Page IEEE Paper:** [`paper/main.pdf`](paper/main.pdf) ([source](paper/main.tex))
-- **Extended Technical Report:** [`docs/report/report.pdf`](docs/report/report.pdf) ([source](docs/report/report.tex))
+- **Final report and artifact instructions** [`docs/submission/final_submission.pdf`](docs/submission/final_submission.pdf) ([source](docs/submission/final_submission.tex))
 - **Committed Tables:**
   - DeepSeek-V4.1-Flash 7-arm rates & CIs (12 tasks): [`analysis/tables/final-all/`](analysis/tables/final-all/)
   - OpenAI GPT-5.6 Luna 4-arm rates & CIs (6 tasks): [`analysis/tables/third-model/`](analysis/tables/third-model/)
   - Qwen3.8-27B 3-arm rates & CIs (12 tasks, PR #150): [`analysis/tables/second-model/`](analysis/tables/second-model/)
-- **Committed Paper Figures:** [`analysis/figures/rates.pdf`](analysis/figures/rates.pdf), [`analysis/figures/context.pdf`](analysis/figures/context.pdf), [`analysis/figures/models.pdf`](analysis/figures/models.pdf) (plus `.png` and `.csv` companions)
+- **Figures** [`analysis/figures/rates.pdf`](analysis/figures/rates.pdf), [`analysis/figures/context.pdf`](analysis/figures/context.pdf), [`analysis/figures/models.pdf`](analysis/figures/models.pdf) (plus `.png` and `.csv` companions)
 - **Archived Raw Trials & Judge Labels (GitHub Release):** [`results-2026-12-03`](https://github.com/aneesh-sathe/PleaseForgetMe/releases/tag/results-2026-12-03) (`results-2026-12-03.tar.gz`, 53 MB, SHA-256 `84ddff35414c4b9be69894e3205e8480eddf476bc542f7746ddfdd00ee68f857`)
 
 ---
@@ -46,7 +44,7 @@ src/pfm/            Experimental harness, CLI (`pfm`), schemas, Harbor converter
 src/pfm/agent/      Stock mini-swe-agent integration (scripted user hook, Harbor env transport,
                     metered LiteLLM wrapper, and all 7 context policies in `policies.py`)
 tasks/<id>/         All 12 reviewed DeepSWE tasks (`script.yaml`, `gold.yaml`, `gold.patch`,
-                    single-rule `xprime/*.patch` variants, hidden `probes/`), plus 4 reserve tasks
+                    single-rule `xprime/*.patch` variants, hidden `probes/`)
 sweeps/             YAML sweep manifests (`pilot`, `pivot-core`, `pivot-scaleup`, `truncate-nudge`,
                     `summary-pin`, `second-model`, `third-model`, etc.)
 analysis/           Metric aggregation (`metrics.py`), rule-location tabulation (`rule_location.py`),
@@ -54,9 +52,8 @@ analysis/           Metric aggregation (`metrics.py`), rule-location tabulation 
                     sample-size script, committed `tables/` and `figures/`
 scripts/            End-to-end offline verification script (`scripts/reproduce.sh`)
 tests/              196 unit tests (incl. $0 fake-model end-to-end harness tests) + Docker tests
-docs/               SPEC.md, PLAN.md, AUTHORING.md, 22 ADRs (`docs/decisions/`),
-                    extended report (`docs/report/`), and Gradescope bundle (`docs/submission/`)
-paper/              Standalone 5-page IEEE paper (`main.tex`, `main.pdf`)
+docs/               Final report and LaTeX source in submission/, specification, original
+                    hypotheses, task authoring guide and design decisions in decisions/
 ```
 
 ---
@@ -71,11 +68,10 @@ paper/              Standalone 5-page IEEE paper (`main.tex`, `main.pdf`)
 
 ### Install dependencies
 
-Use a fresh clone. Sign in to GitHub CLI with access to the repository and release. The revision below contains the verified experiment code. The submission PDF and README have since been revised.
+Use a fresh clone. Sign in to GitHub CLI with access to the repository and release. The current branch reproduces the results using the same experiment code as the [revision cited in the report](https://github.com/aneesh-sathe/PleaseForgetMe/tree/b04a495e19bb26d918fdfa55e06b9fe8069b40e5).
 ```bash
 gh repo clone aneesh-sathe/PleaseForgetMe
 cd PleaseForgetMe
-git checkout b04a495e19bb26d918fdfa55e06b9fe8069b40e5  # tested experiment revision
 uv sync --locked
 ```
 
@@ -119,7 +115,7 @@ bash scripts/reproduce.sh --download
 3. **Recomputes 7-arm DeepSeek-V4.1-Flash tables** (12 tasks, 99 main runs + 12 controls) into `runs/reproduced/final-all/`.
 4. **Recomputes 4-arm OpenAI GPT-5.6 Luna tables** (6 tasks, 30 runs) into `runs/reproduced/third-model/`.
 5. **Recomputes the filtered rule-location tables and the unfiltered DeepSeek pinned summary table** (`--offline` mode guarantees `$0` and refuses any uncached LLM call) for DeepSeek pivot, `truncate_nudge`, `summary_pin`, GPT-5.6 Luna, and Qwen3.8-27B.
-6. **Regenerates all three paper figures** (`analysis/figures/rates.*`, `context.*`, `models.*`).
+6. **Regenerates all three figures** (`analysis/figures/rates.*`, `context.*`, `models.*`).
 7. **Byte-for-byte table check:** Runs `diff -u` comparing rates.csv and differences.csv for DeepSeek and Luna against the committed tables in [`analysis/tables/final-all/`](analysis/tables/final-all/) and [`analysis/tables/third-model/`](analysis/tables/third-model/).
 
 ### Expected Output
@@ -138,11 +134,9 @@ ALL CHECKS PASSED: reproduced tables match committed tables byte-for-byte.
 
 > **Note on Qwen3.8-27B scale-up raw logs:** The 32 additional Qwen3.8-27B scale-up runs (tasks 5–12) were executed on Akarsh's machine in PR #150; their scored metrics and task-cluster bootstrap summaries are committed in [`analysis/tables/second-model/`](analysis/tables/second-model/) (`rates.csv`, `differences.csv`, `qwen_12t.csv`), while `results-2026-12-03.tar.gz` contains the 16 local Qwen runs (4 tasks with workspace snapshots used for the Qwen H3 rule-location analysis).
 
-### Rebuilding the PDFs
+### Rebuilding the final report
 ```bash
-(cd paper && tectonic main.tex)                        # 5-page IEEE paper -> paper/main.pdf
 (cd docs/submission && tectonic final_submission.tex)  # Gradescope 5-part PDF -> docs/submission/final_submission.pdf
-(cd docs/report && tectonic report.tex)                # Extended report -> docs/report/report.pdf
 ```
 
 ---
@@ -169,7 +163,9 @@ Use a separate fresh checkout without archived runs. Sweeps resume completed tri
    ```bash
    uv run pfm sweep sweeps/pivot-core.yaml --dry-run
    ```
-5. **Run live sweeps (paid, resumable, budget-guarded; always launch from repo root):**
+5. Use the seven sweep files below for the final study. The other files document pilot experiments and cost checks. The historical `pressure-unannounced` experiment required a separate experimental task copy.
+
+   **Run live sweeps (paid, resumable, budget-guarded; always launch from repo root):**
    ```bash
    # DeepSeek-V4.1-Flash (use --launch-until 23:30 UTC for DeepSeek's 50% off-peak window):
    uv run pfm sweep sweeps/pilot.yaml --launch-until 23:30
