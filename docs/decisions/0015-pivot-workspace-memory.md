@@ -12,7 +12,7 @@ and the agent writes rules into the project (early code, its own tests) and re-r
 compression. The only memory error appeared when a cut-off dropped a withdrawal and no file recorded
 it. With a near-zero baseline, the original RQ2 and RQ3 comparisons cannot show differences.
 
-A literature review (`docs/research/`) found no work that measures, or causally tests, the project as
+A literature review (notes in revision `64f0344`) found no work that measures, or causally tests, the project as
 a requirement memory for coding agents. The closest work (Lost in Context Compaction, arXiv 2608.11242)
 reports agents following constraints their summaries lost and leaves the reason untested.
 

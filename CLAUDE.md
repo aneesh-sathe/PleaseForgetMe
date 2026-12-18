@@ -7,15 +7,16 @@ COMPSCI 621, Fall 2026. Team: Aneesh Sathe (@aneesh-sathe: harness, arms), Akars
 requirements versus following outdated or withdrawn ones, and which wins when the compressed context
 and the project (code, the agent's own tests) disagree? Originally: how compaction trades off
 *active-requirement forgetting* against *stale-requirement adherence*. We run stock mini-swe-agent on SWE-Interact tasks with
-scripted requirement revisions under five conditions (ADR-0017, 0019): `full`, `summary`, `truncate`
-(keep-first cut-off), `recent` (recent-only cut-off), `truncate_spec` (keep-first + requirements list).
+scripted requirement revisions under seven conditions (ADR-0017, 0019, 0021): `full`, `summary`, `truncate`
+(keep-first cut-off), `recent` (recent-only cut-off), `truncate_spec` (keep-first + requirements list),
+`summary_pin` and `truncate_nudge`.
 The original arms `pin_all`, `living_spec`, `oracle` stay implemented but are not run.
 
 This file is the shared brain for humans and coding agents (`AGENTS.md` is a symlink to it).
 Keep it short, true, and current. The details live in:
 
 - [`docs/SPEC.md`](docs/SPEC.md): what we build and measure (the contract issues implement)
-- [`docs/PLAN.md`](docs/PLAN.md): phases, milestones, dates, gates
+- [Final report](docs/submission/final_submission.pdf) and [study hypotheses](docs/PROPOSAL-v2.md)
 - [`docs/decisions/`](docs/decisions/): ADRs (why things are the way they are)
 - GitHub Issues + Milestones: the backlog (source of truth for work)
 
@@ -32,7 +33,7 @@ uv sync                                   # Python 3.13 venv with pinned deps
 uv run pre-commit install
 cp .env.example .env                      # add OPENROUTER_API_KEY for paid runs only
 uv run pfm fetch-upstream                 # SWE-Interact at the pinned commit into .cache/
-gh release download results-2026-10-29 && tar -xzf results-2026-10-29.tar.gz
+bash scripts/reproduce.sh --download     # verify the December 3 results in a fresh clone
     # past results (use the newest results-* release): trials, judge labels, extraction cache,
     # sweep resume state, the spend ledger, build/validation/ (#148). Without it a clone cannot
     # reproduce the tables or figures, and the budget guard thinks $0 is spent.
@@ -66,34 +67,12 @@ d=$(date +%F); tar -czf results-$d.tar.gz runs build/validation && shasum -a 256
     > results-$d.tar.gz.sha256 && gh release create results-$d results-$d.tar.gz* --notes "<sweeps added>"
 ```
 
-## Status (update when a phase gate passes)
-Complete for the Fall 2026 research artifact (Dec 7), spanning **three model families** (189 main
-and control runs). Across 12 reviewed DeepSWE tasks on DeepSeek-V4.1-Flash-1017 (99 main runs),
-pinning outdated opening instructions causes large stale adherence under both keep-first truncation
-(67.7%) and LLM summary + pinned message 1 (`summary_pin` #143: 62.3% vs summary 3.2%, +59.1 pts).
-Adding a one-sentence "check the code" warning (`truncate_nudge` #142) fails completely (69.1%).
-First-party **OpenAI GPT-5.6 Luna** (ADR-0022, 6 pre-selected tasks, 30 runs) replicates and
-strengthens every effect: 3.3% stale under `summary` (14.3% forgetting) vs **76.9%** under
-`summary_pin` (+73.6 pts [56.2, 90.9]) and **92.6%** under `truncate` (+89.3 pts [70.1, 100.0]),
-with `truncate_spec` cutting stale adherence by 71.2 pts to 21.4% (0% forgetting). On Qwen3.8-27B
-(12 tasks, PR #150), the keep-first gap is smaller (18.0% vs 6.1%, +12.0 [-0.6, 26.8]). Rule-location
-labels explain the three-model spectrum: under context-project contradiction, DeepSeek (77%) and
-GPT-5.6 Luna (71%) obey outdated context whereas Qwen defers to the codebase (33%).
-
-## Resume here (as of 2026-12-17; update when you finish or pick up work)
-Phase P5' complete for the Dec 18 Gradescope Final Report & Artifact submission (all 3 model
-families done, archived, and merged).
-- **Done:** 12-task DeepSeek pivot (#31), 12-task Qwen3.8-27B replication (#140, PR #150), Qwen
-  rule-location labels (#141), causal `truncate_nudge` (#142), realistic `summary_pin` (#143),
-  third-model **OpenAI GPT-5.6 Luna** replication (ADR-0022, 30 runs + rule-location labels,
-  `analysis/tables/third-model/`), 3-model `analysis/figures/models.*`, GitHub release
-  `results-2026-12-03`, `$0` offline verification script (`scripts/reproduce.sh`), finalized
-  Gradescope 5-part submission (`docs/submission/final_submission.pdf`), 5-page IEEE paper
-  (`paper/main.pdf`), extended report (`docs/report/report.pdf`), and full reproducibility `README.md`.
-- **Remaining manual chores:** make `aneesh-sathe/PleaseForgetMe` **Public** (or add course staff
-  as collaborators) before Dec 18, upload `docs/submission/final_submission.pdf` to Gradescope,
-  rotate/revoke the OpenRouter key (#146), and optionally submit `paper/main.pdf` to a Spring 2027
-  workshop (e.g., ICLR 2027).
+## Resume here (as of 2026-12-17)
+The final study covers 12 DeepSWE tasks and 189 runs across three model families. The only
+submission is `docs/submission/final_submission.pdf`. See README.md for results and verification.
+- Revision `64f0344` preserves the earlier paper, progress reports, notes, interim tables and
+  four unused SWE-bench Pro tasks. Keep the study hypotheses, decisions and label checks as evidence.
+- The repository is public. Upload the PDF to Gradescope and rotate or revoke the OpenRouter key (#146).
   Task sign-off (`reviewed_by`) is always a human's own handle; an agent never sets it alone.
 - **Rules that bite:** no paid run without the team's OK; launch from the repo root (ledger path);
   keep the machine on power during sweeps (a sleeping Mac pauses runs). Only one machine runs paid
@@ -114,8 +93,7 @@ tasks/<id>/     script.yaml gold.yaml gold.patch xprime/*.patch probes/   (autho
 tests/          unit tests (fake model, fake sandbox) + docker-marked integration tests
 analysis/       metrics, rule location + consistency, figures, sample size, small tables
 sweeps/         sweep specs (tasks x arms x seeds, budget) for `pfm sweep`
-docs/           SPEC.md PLAN.md PROPOSAL-v2.md REPORT.md AUTHORING.md decisions/ research/ report/
-paper/          workshop paper draft (main.tex; build with tectonic)
+docs/           submission/ SPEC.md PROPOSAL-v2.md AUTHORING.md decisions/
 .cache/ build/ runs/                                                       (gitignored)
 ```
 
@@ -161,9 +139,11 @@ paper/          workshop paper draft (main.tex; build with tectonic)
 - Local Docker on Apple Silicon is the only compute (ADR-0010).
 
 ## Pitfalls
+- Compare regenerated figure CSVs and PNGs byte for byte. Matplotlib embeds a creation timestamp
+  in each figure PDF. The final submission uses the bundled NeurIPS style.
 - Run seeds identify repeats and cache entries. They do not fix model randomness. In all 25
   archived `truncate_spec` trials the second compression retained both requirement lists.
-- The Gradescope PDF uses the NeurIPS 2026 preprint style. Rebuild with
+- Rebuild the Gradescope PDF with
   ~~~
   (cd docs/submission && tectonic final_submission.tex)
   ~~~

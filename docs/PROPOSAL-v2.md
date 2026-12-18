@@ -3,6 +3,8 @@
 **Outdated instructions in context beat an up-to-date project: requirement errors under context
 compression in coding agents**
 
+> This proposal records the hypotheses and decisions made during the study. See the [final report](submission/final_submission.pdf) for the completed evaluation.
+
 COMPSCI 621, Fall 2026. Aneesh Sathe, Akarsh Gupta. Revised 2026-10-17 after the pilot and a first
 causal test (ADR-0015 and its amendment). The original question (how compression trades off forgetting
 active requirements against following outdated ones) stays. What changed is which compression
@@ -37,7 +39,7 @@ designs we compare and what we know about the mechanism.
 These findings came from looking at data, so they are exploratory. The next experiment states them as
 hypotheses and tests them on new runs (section 4).
 
-## 2. Prior work and the gap (details: `docs/research/coding-agent-requirement-memory.md`)
+## 2. Prior work and the gap
 
 - **Compaction drops constraints from summaries** (Governance Decay, arXiv 2606.22528; Lost in Context
   Compaction, arXiv 2608.11242). Lost in Context Compaction also found coding agents following
@@ -166,7 +168,7 @@ keep-first effect was absent on httpx in these runs (it was total in the explora
 task-level variance is large and only more tasks narrow the CI; the judge needs a consistency check;
 summary breaks more units than full history (20% vs 3%), a secondary finding to track.
 
-### 6b. Scale-up (2026-10-21/22): 12 tasks, 75 main runs (`analysis/tables/pivot-all/`)
+### 6b. Scale-up (2026-10-21/22): 12 tasks, 75 main runs (first five conditions in `analysis/tables/final-all/`)
 
 | Condition | Stale adherence | Forgetting |
 |---|---|---|
@@ -181,7 +183,7 @@ holds for stale adherence (+0.2 [-0.2, 1.0]) but summary forgets more (+8.0 [1.9
 for stale adherence, recent-only forgets 11.3%; H5 holds (list vs summary +2.4 [0, 5.3]). Context
 labels, flagged dropped (primary): current only 2/138, both 32/100, outdated only 26/36 (72%), silent
 3/50; H3 24/31 (77%); all labels: 28/61 (46%). Controls: X' followed in 47 of 48 informative checks.
-Write-up: `docs/report/report.tex`. Numbers rescored on 2026-10-22 after #127 (fastapi-deprecation's
+Numbers rescored on 2026-10-22 after #127 (fastapi-deprecation's
 middleware core set); keep-first moved from 67.0% to 67.7%.
 
 Total spend: about $37 of the $150 cap, about $25 of it on test providers before the project's
