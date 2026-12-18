@@ -1,206 +1,207 @@
-# PleaseForgetMe (Forget-Me-Now)
+# PleaseForgetMe
 
-**How context compression affects coding agents when software requirements change**
+**When a developer changes a requirement, does a coding agent follow the correction or the original request?**
 
-COMPSCI 621 (Fall 2026) research study by Aneesh Sathe (`@aneesh-sathe`) and Akarsh Gupta (`@Akarsh-dundun`), Manning College of Information and Computer Sciences, University of Massachusetts Amherst.
+[Read the report (PDF)](docs/submission/final_submission.pdf) · [Reproduce the results](#reproduce-the-results) · [Browse the tasks](tasks/) · [Download the data](https://github.com/aneesh-sathe/PleaseForgetMe/releases/tag/results-2026-12-03)
 
-## Main findings
+Coding agents often shorten long conversations by summarizing earlier work or keeping recent messages. We tested what happens when the agent also keeps the developer's opening request word for word, a practice called *pinning*.
 
-We tested how shortening a conversation changes the code an agent writes after a developer revises a request. We used 12 Python tasks and 189 experimental and control runs across three models. Hidden tests check whether the code follows an old rule or retains a canceled feature (stale adherence) and whether it violates an unchanged rule (forgetting). The broken column reports the percentage of checks affected by a failure of basic functionality. We exclude those checks from both error rates.
+On DeepSeek, pinning the opening request alongside a summary reduced violations of unchanged rules **from 8.0% to zero**. It also increased the share of checks that found outdated behavior **from 3.2% to 62.3%**. The same message preserved useful conventions and instructions the developer had since withdrawn.
 
-| Condition (DeepSeek-V4.1-Flash, 12 tasks) | Stale adherence [95% CI] | Forgetting [95% CI] | Broken | Upstream pass |
-|---|---:|---:|---:|---:|
-| Full history (`full`) | 3.0% [0.0, 6.8] | 0.0% | 4.3% | 53.3% |
-| Summary (`summary`) | 3.2% [0.0, 7.5] | 8.0% [1.8, 17.1] | 9.2% | 26.7% |
-| Summary + pinned msg 1 (`summary_pin`) | **62.3%** [36.6, 87.9] | 0.0% | 4.0% | 33.3% |
-| Keep-first cut-off (`truncate`) | **67.7%** [43.5, 87.3] | 1.9% [0.0, 7.3] | 7.4% | 0.0% |
-| Keep-first + nudge (`truncate_nudge`) | **69.1%** [50.0, 85.5] | 0.0% | 15.2% | 8.3% |
-| Recent-only cut-off (`recent`) | 3.0% [0.0, 6.5] | 11.3% [1.9, 25.5] | 4.3% | 46.7% |
-| Keep-first + list (`truncate_spec`) | 5.6% [0.0, 11.4] | 0.0% | 14.1% | 46.7% |
+## What we found
 
-Adding the opening request to a summary increased outdated behavior by 59.1 percentage points on DeepSeek and 73.6 points on GPT-5.6 Luna. Luna ran on six tasks. On Qwen3.8-27B, keeping the opening request with recent messages instead of a summary increased outdated behavior by 12.0 points across 12 tasks. The 95% interval spans -0.6 to 26.8 points. We did not test pinned summaries on Qwen.
+We ran **189 sessions** across **12 Python tasks** and **three models**, including 30 controls. Each task follows an eight-message conversation. The developer replaces four rules, cancels one feature and leaves two or three rules unchanged.
 
-A list of current requirements reduced outdated behavior on DeepSeek and Luna compared with keeping the opening request and recent messages. More checks involved broken code under the list policy. The conflict analysis also depends on the model labels we accept. When the conversation contradicted current files, DeepSeek followed the outdated rule in 24 of 31 checks after filtering and 28 of 61 with all labels.
+The table shows how often the final code followed a replaced rule or retained a canceled feature. Lower percentages mean fewer outdated behaviors.
 
----
+| Conversation history | [DeepSeek](analysis/tables/final-all/) · 12 tasks | [GPT-5.6 Luna](analysis/tables/third-model/) · 6 tasks | [Qwen](analysis/tables/second-model/) · 12 tasks |
+|:---|---:|---:|---:|
+| Summary alone | 3.2% | 3.3% | 6.1% |
+| Summary with opening request | 62.3% | 76.9% | Not tested |
+| Recent messages with opening request | 67.7% | 92.6% | 18.0% |
+| Same approach with requirements lists | 5.6% | 21.4% | 5.2% |
 
-## Final report and results
+The lists helped DeepSeek and Luna follow revisions, but more checks involved broken code. We exclude those checks from the percentages above and report them separately.
 
-- **Final report and artifact instructions** [`docs/submission/final_submission.pdf`](docs/submission/final_submission.pdf) ([source](docs/submission/final_submission.tex))
-- **Committed Tables:**
-  - DeepSeek-V4.1-Flash 7-arm rates & CIs (12 tasks): [`analysis/tables/final-all/`](analysis/tables/final-all/)
-  - OpenAI GPT-5.6 Luna 4-arm rates & CIs (6 tasks): [`analysis/tables/third-model/`](analysis/tables/third-model/)
-  - Qwen3.8-27B 3-arm rates & CIs (12 tasks, PR #150): [`analysis/tables/second-model/`](analysis/tables/second-model/)
-- **Figures** [`analysis/figures/rates.pdf`](analysis/figures/rates.pdf), [`analysis/figures/context.pdf`](analysis/figures/context.pdf), [`analysis/figures/models.pdf`](analysis/figures/models.pdf) (plus `.png` and `.csv` companions)
-- **Archived Raw Trials & Judge Labels (GitHub Release):** [`results-2026-12-03`](https://github.com/aneesh-sathe/PleaseForgetMe/releases/tag/results-2026-12-03) (`results-2026-12-03.tar.gz`, 53 MB, SHA-256 `84ddff35414c4b9be69894e3205e8480eddf476bc542f7746ddfdd00ee68f857`)
+Qwen showed a smaller difference between a summary and recent messages with the opening request. The estimated increase was 12.0 percentage points, with a 95% confidence interval of −0.6 to 26.8 points.
 
----
+<details>
+<summary><strong>Compare all seven approaches on DeepSeek</strong></summary>
 
-## What the Artifact Contains
+Each check tests one requirement on one feature in one run. **Forgetting** measures violations of unchanged rules. **Broken** counts checks where the feature failed basic tests. The final column counts runs that passed the benchmark suite.
 
-```
-src/pfm/            Experimental harness, CLI (`pfm`), schemas, Harbor converter, validator,
-                    scoring engine, rule-location judge, extractor, sweep runner, metrics, ledger
-src/pfm/agent/      Stock mini-swe-agent integration (scripted user hook, Harbor env transport,
-                    metered LiteLLM wrapper, and all 7 context policies in `policies.py`)
-tasks/<id>/         All 12 reviewed DeepSWE tasks (`script.yaml`, `gold.yaml`, `gold.patch`,
-                    single-rule `xprime/*.patch` variants, hidden `probes/`)
-sweeps/             YAML sweep manifests (`pilot`, `pivot-core`, `pivot-scaleup`, `truncate-nudge`,
-                    `summary-pin`, `second-model`, `third-model`, etc.)
-analysis/           Metric aggregation (`metrics.py`), rule-location tabulation (`rule_location.py`),
-                    judge consistency (`locate_consistency.py`), figure generation (`figures.py`),
-                    sample-size script, committed `tables/` and `figures/`
-scripts/            End-to-end offline verification script (`scripts/reproduce.sh`)
-tests/              196 unit tests (incl. $0 fake-model end-to-end harness tests) + Docker tests
-docs/               Final report and LaTeX source in submission/, specification, original
-                    hypotheses, task authoring guide and design decisions in decisions/
-```
+| History | Outdated behavior | Forgetting | Broken | Runs passed |
+|:---|---:|---:|---:|---:|
+| Full conversation | 3.0% | 0.0% | 4.3% | 8/15 |
+| Summary alone | 3.2% | 8.0% | 9.2% | 4/15 |
+| Summary with opening request | 62.3% | 0.0% | 4.0% | 4/12 |
+| Recent messages alone | 3.0% | 11.3% | 4.3% | 7/15 |
+| Recent messages with opening request | 67.7% | 1.9% | 7.4% | 0/15 |
+| Add a warning about revisions | 69.1% | 0.0% | 15.2% | 1/12 |
+| Add requirements lists instead | 5.6% | 0.0% | 14.1% | 7/15 |
 
----
+Pinning alongside a summary increased outdated behavior on nine tasks, decreased it on one and left two unchanged. The pooled increase was 59.1 percentage points, with a 95% confidence interval of 33.4 to 83.9 points.
 
-## Requirements, Dependencies, and Setup
+[Results by task](analysis/tables/final-all/per_task.md) · [Confidence intervals](analysis/tables/final-all/differences.csv) · [Error rates](analysis/figures/rates.png)
 
-### Software & System Requirements
-- **OS:** macOS (Apple Silicon or Intel) or Linux.
-- **Offline verification (`$0`, recommended):** Python 3.13, [`uv`](https://docs.astral.sh/uv/), `git`, and GitHub CLI (`gh`, or direct HTTPS download of `results-2026-12-03.tar.gz`).
-- **PDF rebuilding (optional):** [`tectonic`](https://tectonic-typesetting.github.io/).
-- **Full live reproduction from scratch (paid APIs):** Docker Desktop (on Apple Silicon, enable Rosetta for `linux/amd64` emulation and allocate **16 GB RAM**) and an OpenRouter API key in `.env`.
+</details>
 
-### Install dependencies
+<details>
+<summary><strong>What happened when the conversation contradicted the code?</strong></summary>
 
-Use a fresh clone. Sign in to GitHub CLI with access to the repository and release. The current branch reproduces the results using the same experiment code as the [revision cited in the report](https://github.com/aneesh-sathe/PleaseForgetMe/tree/b04a495e19bb26d918fdfa55e06b9fe8069b40e5).
+We saved the agent's changes before the second compression. A model then classified which version of each rule appeared in the files and in the shortened conversation. We flagged inconsistent classifications by repeating the assessment in reverse order and checking the extracted lists.
+
+When the conversation contained only the old rule and the files contained the current one, DeepSeek followed the old rule in 24 of 31 checks after filtering. Including disputed cases changed that estimate from 77% to 46%. The answer depends on which classifications we accept. The main error rates above come from hidden tests and do not depend on these judgments.
+
+[Classification method](docs/decisions/0018-rule-location-measure.md) · [Reviewer agreement](analysis/locate_handcheck/) · [Results by context](analysis/figures/context.csv)
+
+</details>
+
+## Reproduce the results
+
+**No API key or Docker required.** Use macOS or Linux with Git, Python 3.13, [uv](https://docs.astral.sh/uv/) and a signed-in [GitHub CLI](https://cli.github.com/). Start in a fresh clone so the archive cannot overwrite local trials.
+
 ```bash
-gh repo clone aneesh-sathe/PleaseForgetMe
+git clone https://github.com/aneesh-sathe/PleaseForgetMe.git
 cd PleaseForgetMe
 uv sync --locked
-```
-
----
-
-## Software, Model, and Configuration Versions
-
-All package versions are pinned in [`pyproject.toml`](pyproject.toml) and [`uv.lock`](uv.lock):
-
-| Component | Exact Version / Setting |
-|---|---|
-| Python | 3.13 |
-| Agent | **Stock `mini-swe-agent` 2.4.6** (`InteractiveAgent` + stock `mini.yaml` prompts/bash tool; ADR-0011) |
-| Task Runner / Sandbox | **Harbor 0.24.0** (Docker container execution, network disconnected at runtime; ADR-0016) |
-| LLM Transport | **LiteLLM 1.103.4** (`openrouter/<model>`, `allow_fallbacks=false`, `cost_tracking=ignore_errors`) |
-| Upstream Benchmark | `scaleapi/SWE-Interact` pinned at commit `b32f98c3` (all 12 DeepSWE Python feature tasks) |
-| Primary Model | `deepseek/deepseek-v4.1-flash-1017` (dated snapshot, provider pinned to `DeepSeek`, 1M window, `reasoning_effort=medium`; ADR-0020) |
-| Third Model | `openai/gpt-5.6-luna` (provider pinned to `OpenAI`, 1.05M window, `reasoning_effort=medium`; ADR-0022) |
-| Second Model | `qwen/qwen3.8-27b` (provider pinned to `DeepInfra` bf16, `max_context_tokens=190000` to reserve 65K output tokens) |
-| Compaction Budget | 3,500 tokens for the summary or recent history and list, excluding the system prompt, pinned opening text and any previous list (`B_sum = 2,000`, `B_slot = 1,500`; `summary` and `truncate` get 3,500; ADR-0005, 0017) |
-| Compaction Trigger | Fixed scripted boundaries before turn 4 (*mid*) and before turn 6 (*post*) (ADR-0001, 0009) |
-| Prompts (exact code) | Summarizer (`codex-compact-v1`): [`SUMMARIZER_PROMPT` & `SUMMARY_PREFIX`](src/pfm/agent/policies.py#L20-L38); Extractor (`extract-v1`): [`EXTRACTOR_PROMPT`](src/pfm/extract.py#L23-L45); Judge (`locate-v1`): [`LOCATE_PROMPT`](src/pfm/locate.py#L23-L42); Nudge sentence: [`TruncateNudge`](src/pfm/agent/policies.py) |
-| Seeds & Repetitions | DeepSeek core: 3 tasks × 5 arms × 2 seeds (0, 1); DeepSeek scale-up: 9 tasks × 5 arms × 1 seed (0); `truncate_nudge`, `summary_pin`, Qwen, GPT-5.6 Luna: 1 seed (0). Run seeds identify repeats and cached extractions. They do not fix model randomness. Intervals use 2,000 task resamples for differences and 4,000 for individual rates in figures (`seed=0`). |
-| Budget Guard & Total Spend | Hard cap `$150` enforced by `BudgetGuard` (`runs/ledger.jsonl`). Total study spend across both machines: **~$104.60** (`$79.64` primary ledger incl. early pilot runs + `$24.96` on Akarsh's machine for the 32 scale-up Qwen runs). Per-run cost: DeepSeek `$0.10–$0.24`, GPT-5.6 Luna `~$0.11`, Qwen3.8-27B `~$1.00`. |
-
----
-
-## Closest Practical Verification (Offline, $0 — Recommended)
-
-Because full live re-execution of all 189 trials requires paid third-party LLM API calls (~$105) and ~45 hours of amd64 Docker execution, we archive the DeepSeek and Luna trials, 16 Qwen trials, scored `events.csv` files, workspace snapshots, extraction caches, spend ledger, and cached rule-location judge labels in GitHub Release [`results-2026-12-03`](https://github.com/aneesh-sathe/PleaseForgetMe/releases/tag/results-2026-12-03) and provide an end-to-end offline verification script:
-
-```bash
 bash scripts/reproduce.sh --download
 ```
 
-*(If `runs/` is already extracted locally, omit `--download` and run `bash scripts/reproduce.sh`.)*
+The [verification script](scripts/reproduce.sh) downloads the [December 3 archive](https://github.com/aneesh-sathe/PleaseForgetMe/releases/tag/results-2026-12-03), verifies its SHA-256 checksum and runs the code checks and 196 unit tests. It then rebuilds the tables and figures from saved results without calling a model. If the archive is already extracted, run `bash scripts/reproduce.sh`.
 
-### What `scripts/reproduce.sh` Executes and Verifies
-1. **Downloads & SHA-256 checks** `results-2026-12-03.tar.gz` (when `--download` is passed).
-2. **Code quality & unit/harness tests:** Runs `ruff check`, `ruff format --check`, `pyright` (0 errors), and all **196 unit tests** (`pytest -m "not docker"`), including end-to-end `$0` fake-model/fake-sandbox tests of all seven context policies, budget guarding, probe scoring, extraction caching, and bootstrap metrics.
-3. **Recomputes 7-arm DeepSeek-V4.1-Flash tables** (12 tasks, 99 main runs + 12 controls) into `runs/reproduced/final-all/`.
-4. **Recomputes 4-arm OpenAI GPT-5.6 Luna tables** (6 tasks, 30 runs) into `runs/reproduced/third-model/`.
-5. **Recomputes the filtered rule-location tables and the unfiltered DeepSeek pinned summary table** (`--offline` mode guarantees `$0` and refuses any uncached LLM call) for DeepSeek pivot, `truncate_nudge`, `summary_pin`, GPT-5.6 Luna, and Qwen3.8-27B.
-6. **Regenerates all three figures** (`analysis/figures/rates.*`, `context.*`, `models.*`).
-7. **Byte-for-byte table check:** Runs `diff -u` comparing rates.csv and differences.csv for DeepSeek and Luna against the committed tables in [`analysis/tables/final-all/`](analysis/tables/final-all/) and [`analysis/tables/third-model/`](analysis/tables/third-model/).
+Look for this confirmation at the end of the run.
 
-### Expected Output
-The script finishes in ~20 seconds with `$0.0000` API cost and ends with:
-```
-196 passed, 8 deselected
-...
-H3 (context outdated, project current): 24/31 followed the context    # DeepSeek pivot (77%)
-H3 (context outdated, project current): 32/37 followed the context    # DeepSeek truncate_nudge (86%)
-H3 (context outdated, project current): 17/23 followed the context    # DeepSeek summary_pin primary (74%)
-H3 (context outdated, project current): 15/21 followed the context    # OpenAI GPT-5.6 Luna (71%)
-H3 (context outdated, project current): 4/12 followed the context     # Qwen3.8-27B (33%)
-...
+```text
 ALL CHECKS PASSED: reproduced tables match committed tables byte-for-byte.
 ```
 
-> **Note on Qwen3.8-27B scale-up raw logs:** The 32 additional Qwen3.8-27B scale-up runs (tasks 5–12) were executed on Akarsh's machine in PR #150; their scored metrics and task-cluster bootstrap summaries are committed in [`analysis/tables/second-model/`](analysis/tables/second-model/) (`rates.csv`, `differences.csv`, `qwen_12t.csv`), while `results-2026-12-03.tar.gz` contains the 16 local Qwen runs (4 tasks with workspace snapshots used for the Qwen H3 rule-location analysis).
+| Output | What to inspect |
+|:---|:---|
+| `runs/reproduced/final-all/` | DeepSeek rates and differences across seven conditions |
+| `runs/reproduced/third-model/` | Luna rates and differences across four conditions |
+| `runs/reproduced/rule_location_*.csv` | Which rules appeared in the conversation and files |
+| [`analysis/figures/`](analysis/figures/) | Three figures, each with PDF, PNG and CSV files |
 
-### Rebuilding the final report
+The script compares `rates.csv` and `differences.csv` for DeepSeek and Luna with the four committed files. The archive contains 16 of 48 Qwen runs. The other 32 ran on a second machine, so the comparison figure uses [published counts for all 12 tasks](analysis/tables/second-model/qwen_12t.csv). The archive alone cannot reproduce the full Qwen analysis.
+
+<details>
+<summary><strong>Download without GitHub CLI</strong></summary>
+
+After cloning and running `uv sync --locked`, use these commands in the repository root in place of the download step. They require `curl`, `shasum` and `tar`.
+
 ```bash
-(cd docs/submission && tectonic final_submission.tex)  # Gradescope 5-part PDF -> docs/submission/final_submission.pdf
+tag=results-2026-12-03
+base="https://github.com/aneesh-sathe/PleaseForgetMe/releases/download/$tag"
+curl -fLO "$base/$tag.tar.gz" &&
+curl -fLO "$base/$tag.tar.gz.sha256" &&
+shasum -a 256 -c "$tag.tar.gz.sha256" &&
+tar -xzf "$tag.tar.gz" &&
+bash scripts/reproduce.sh
 ```
 
----
+</details>
 
-## Full Reproduction from Scratch (Docker + Paid APIs)
+## Study design
 
-Use a separate fresh checkout without archived runs. Sweeps resume completed trials. Model outputs can vary, and the original September pilot snapshot is no longer available through the same provider. The archived results preserve the three pilot controls used in the DeepSeek analysis.
+We adapted tasks from [SWE-Interact](https://github.com/scaleapi/SWE-Interact/tree/b32f98c3b8f76ca65e84341d1f30e5af7135f85d) and used the same coding agent, shell tool and scripted requests across conditions. We shortened the conversation before messages 4 and 6, once before the revisions and once afterward. The agent could still read its files and tests. It could not access the internet, future requests or hidden evaluation tests.
 
-1. **Configure API credentials:**
-   ```bash
-   cp .env.example .env
-   # Set OPENROUTER_API_KEY=... in .env (do not commit .env; it is gitignored)
-   ```
-2. **Fetch upstream SWE-Interact data at the pinned commit (`b32f98c3`):**
-   ```bash
-   uv run pfm fetch-upstream
-   ```
-3. **Validate tasks and symmetric probes in Docker (`$0`, no API calls):**
-   ```bash
-   uv run pytest -m docker                         # Docker integration tests
-   uv run pfm validate-task deepswe_tomlkit-toml-table-converters        # verifies gold.patch vs. xprime/*.patch & probes
-   ```
-4. **Optional `$0` end-to-end dry run (no paid model):**
-   ```bash
-   uv run pfm sweep sweeps/pivot-core.yaml --dry-run
-   ```
-5. Use the seven sweep files below for the final study. The other files document pilot experiments and cost checks. The historical `pressure-unannounced` experiment required a separate experimental task copy.
+| To inspect | Start here |
+|:---|:---|
+| Developer messages, reference patches and hidden tests | [Task files](tasks/) · [Authoring guide](docs/AUTHORING.md) |
+| How the agent retains history | [Seven policies](src/pfm/agent/policies.py) · [Requirements extraction](src/pfm/extract.py) |
+| How we score and compare runs | [Scoring](src/pfm/scoring.py) · [Metrics](src/pfm/metrics.py) · [Analysis scripts](analysis/) |
+| Why we chose these comparisons | [Original hypotheses](docs/PROPOSAL-v2.md) · [Design decisions](docs/decisions/) · [Specification](docs/SPEC.md) |
 
-   **Run live sweeps (paid, resumable, budget-guarded; always launch from repo root):**
-   ```bash
-   # DeepSeek-V4.1-Flash (use --launch-until 23:30 UTC for DeepSeek's 50% off-peak window):
-   uv run pfm sweep sweeps/pilot.yaml --launch-until 23:30
-   uv run pfm sweep sweeps/pivot-core.yaml --launch-until 23:30
-   uv run pfm sweep sweeps/pivot-scaleup.yaml --launch-until 23:30
-   uv run pfm sweep sweeps/truncate-nudge.yaml --launch-until 23:30
-   uv run pfm sweep sweeps/summary-pin.yaml --launch-until 23:30
+<details>
+<summary><strong>Model versions, prompts and repetitions</strong></summary>
 
-   # Second and third model families:
-   uv run pfm sweep sweeps/second-model.yaml
-   uv run pfm sweep sweeps/third-model.yaml
-   ```
-6. **Run rule-location judge and consistency checks (paid, cached per trial):**
-   ```bash
-   uv run python analysis/rule_location.py runs/sweeps/pivot-core runs/sweeps/pivot-scaleup
-   uv run python analysis/locate_consistency.py runs/sweeps/pivot-core runs/sweeps/pivot-scaleup
-   for sweep in truncate-nudge summary-pin second-model third-model; do
-     uv run python analysis/rule_location.py "runs/sweeps/$sweep"
-     uv run python analysis/locate_consistency.py "runs/sweeps/$sweep"
-   done
-   ```
+We used Python 3.13. The [lockfile](uv.lock) pins mini-swe-agent 2.4.6, Harbor 0.24.0 and LiteLLM 1.103.4. We used the standard agent prompts and shell tool, with hooks for the scripted developer and history compression. OpenRouter routed each model to one provider with fallbacks disabled. We requested medium reasoning effort.
 
-7. Calculate fresh rates and differences. Use the new tables for comparison. The byte comparisons in the offline script apply only to the archived results.
-   ~~~bash
-   uv run python analysis/metrics.py runs/sweeps/pivot-core runs/sweeps/pivot-scaleup \
-     runs/sweeps/truncate-nudge runs/sweeps/summary-pin --controls runs/sweeps/pilot --out runs/live/deepseek
-   for sweep in second-model third-model; do
-     uv run python analysis/metrics.py "runs/sweeps/$sweep" --out "runs/live/$sweep"
-   done
-   ~~~
+| Model ID | Provider | Experimental runs | Controls |
+|:---|:---|---:|---:|
+| `deepseek/deepseek-v4.1-flash-1017` | DeepSeek | 99 | 12 |
+| `openai/gpt-5.6-luna` | OpenAI | 24 | 6 |
+| `qwen/qwen3.8-27b` | DeepInfra | 36 | 12 |
 
-> **macOS Docker note:** With a locked macOS Keychain, `"credsStore": "desktop"` in `~/.docker/config.json` can hang `docker pull` on public ECR images. Run live sweeps with a temporary `DOCKER_CONFIG` directory containing `{"auths":{}}` plus a symlink to `~/.docker/cli-plugins` and `DOCKER_HOST=unix://$HOME/.docker/run/docker.sock`.
+Three DeepSeek controls used the earlier [September snapshot](docs/decisions/0020-model-snapshot.md). We used a 190,000-token limit on Qwen to leave room for output. See the [sweep configurations](sweeps/) for per-model limits and task selections.
 
----
+- **History budget.** A summary or recent messages get about 3,500 tokens. With lists, the newest list gets 1,500 and recent messages get 2,000. The system prompt, pinned opening request and any earlier list sit outside this budget. The first list remains visible after the second compression.
+- **Prompts.** Read the [summary instructions](src/pfm/agent/policies.py#L20-L38), [warning](src/pfm/agent/policies.py#L216-L235), [requirements prompt](src/pfm/extract.py#L23-L45) and [classification prompt](src/pfm/locate.py#L23-L42).
+- **Repetitions.** We ran five DeepSeek conditions twice on three tasks using indices 0 and 1. All other task and condition pairs ran once with index 0. These indices distinguish runs and saved extractions. They do not fix model randomness.
+- **Uncertainty.** We resample whole tasks together across conditions. The analysis uses 2,000 draws for paired differences and 4,000 for the individual rates in the figures, with random seed 0.
 
-## Secrets & Data Hygiene
+</details>
 
-No API keys, passwords, credentials, or private tokens are stored in this repository or in `results-2026-12-03.tar.gz` (`.env` and `.cache/` are gitignored). This study uses only public open-source software benchmarks and involves no human-subject or personally identifiable data.
+<details>
+<summary><strong>Run new experiments with Docker and paid APIs</strong></summary>
+
+The original study used about 45 hours of Docker execution and cost about US$105 in model calls, including exploratory work. New runs depend on provider availability and pricing. The original pilot snapshot is no longer available through the same provider, and repeated runs can produce different results.
+
+### Prepare a separate checkout
+
+Use a fresh clone with no archived `runs/` directory. Completed trials are skipped on resume. Install Docker Desktop and start Docker. On Apple Silicon, enable Rosetta for `linux/amd64` and allocate about 16 GB of memory.
+
+```bash
+uv sync --locked
+cp .env.example .env
+uv run pfm fetch-upstream
+uv run pytest -m docker
+for task in tasks/deepswe_*; do
+  uv run pfm validate-task "${task##*/}" || break
+done
+uv run pfm sweep sweeps/pivot-core.yaml --dry-run
+```
+
+The dry run shows the planned trials and projected cost. Resolve any validation failures before continuing. Set `OPENROUTER_API_KEY` in the local `.env` file. Keep credentials out of version control.
+
+### Run the study
+
+The following commands incur API charges. Run them on one machine from the repository root. The US$150 budget guard uses the local `runs/ledger.jsonl` file. Independent machines do not share that limit. If a sweep pauses, rerun the same command to resume it.
+
+```bash
+for sweep in pilot pivot-core pivot-scaleup truncate-nudge summary-pin; do
+  uv run pfm sweep "sweeps/$sweep.yaml" --launch-until 23:30 || break
+done
+```
+
+Once the five DeepSeek sweeps finish, run the other two models.
+
+```bash
+uv run pfm sweep sweeps/second-model.yaml &&
+uv run pfm sweep sweeps/third-model.yaml
+```
+
+The DeepSeek cutoff is in UTC. We started those runs between 16:30 and 23:30 UTC to use discounted pricing. Check current prices before running. The other sweep files record preliminary experiments and cost checks.
+
+### Classify requirements and compute rates
+
+The first two scripts call a model and cache the labels. The metrics script uses the scored trials locally. Save new results separately from the archived tables.
+
+```bash
+uv run python analysis/rule_location.py runs/sweeps/pivot-core runs/sweeps/pivot-scaleup
+uv run python analysis/locate_consistency.py runs/sweeps/pivot-core runs/sweeps/pivot-scaleup
+for sweep in truncate-nudge summary-pin second-model third-model; do
+  uv run python analysis/rule_location.py "runs/sweeps/$sweep"
+  uv run python analysis/locate_consistency.py "runs/sweeps/$sweep"
+done
+
+uv run python analysis/metrics.py runs/sweeps/pivot-core runs/sweeps/pivot-scaleup \
+  runs/sweeps/truncate-nudge runs/sweeps/summary-pin \
+  --controls runs/sweeps/pilot --out runs/live/deepseek
+for sweep in second-model third-model; do
+  uv run python analysis/metrics.py "runs/sweeps/$sweep" --out "runs/live/$sweep"
+done
+```
+
+Use the new tables for comparison. Byte-for-byte verification applies only to the archived results.
+
+</details>
+
+## Authors
+
+[Aneesh Sathe](https://github.com/aneesh-sathe) and [Akarsh Gupta](https://github.com/Akarsh-dundun)<br>
+Manning College of Information and Computer Sciences, University of Massachusetts Amherst<br>
+COMPSCI 621 · Fall 2026
+
+The [report source](docs/submission/final_submission.tex) uses the NeurIPS 2026 preprint style. To rebuild the PDF with [Tectonic](https://tectonic-typesetting.github.io/), run `(cd docs/submission && tectonic final_submission.tex)`.
