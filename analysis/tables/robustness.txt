@@ -1,0 +1,74 @@
+final-all 99 archived experimental runs
+arm: mean prompt tokens, broken/missing/invalid/total, context current/outdated/both/absent, checks with earlier request in history
+full: 130633, 7/0/0/163, 0/0/0/0, 0
+recent: 5198, 7/0/0/163, 61/0/1/41, 0
+summary: 2796, 15/0/0/163, 81/1/5/11, 0
+summary_pin: 3309, 5/0/0/125, 0/60/19/0, 0
+truncate: 6260, 12/0/2/163, 0/35/62/0, 13
+truncate_nudge: 6440, 19/0/0/125, 0/40/30/0, 5
+truncate_spec: 5585, 23/0/0/163, 0/33/60/0, 15
+all rules all labels 28/61
+all rules filtered 24/31
+control exclusions all labels 28/59
+control exclusions filtered 24/29
+no earlier request all labels 28/59
+no earlier request filtered 24/30
+full to summary outdated
+  tasks up/same/down 1/11/0, equal task change +0.5 points
+  matched 91, before 3, after 3, planned 103, maximum change +8.7 points
+full to summary forgetting
+  tasks up/same/down 4/8/0, equal task change +11.4 points
+  matched 48, before 0, after 4, planned 56, maximum change +17.9 points
+summary to summary_pin outdated
+  tasks up/same/down 9/2/1, equal task change +64.3 points
+  matched 71, before 2, after 48, planned 80, maximum change +61.2 points
+summary to summary_pin forgetting
+  tasks up/same/down 0/8/4, equal task change -11.4 points
+  matched 37, before 3, after 0, planned 43, maximum change -2.3 points
+recent to truncate outdated
+  tasks up/same/down 11/0/1, equal task change +69.4 points
+  matched 90, before 2, after 61, planned 103, maximum change +68.0 points
+summary to truncate outdated
+  tasks up/same/down 11/1/0, equal task change +70.1 points
+  matched 84, before 3, after 58, planned 103, maximum change +68.0 points
+truncate to truncate_nudge outdated
+  tasks up/same/down 4/1/6, equal task change -12.2 points
+  matched 64, before 48, after 44, planned 80, maximum change +10.0 points
+truncate to truncate_spec outdated
+  tasks up/same/down 0/1/10, equal task change -65.8 points
+  matched 86, before 60, after 5, planned 103, maximum change -42.7 points
+third-model 24 archived experimental runs
+arm: mean prompt tokens, broken/missing/invalid/total, context current/outdated/both/absent, checks with earlier request in history
+summary: 2160, 13/0/0/59, 27/0/5/0, 0
+summary_pin: 2273, 10/9/0/59, 0/16/12/0, 0
+truncate: 3653, 8/9/1/59, 0/19/10/0, 0
+truncate_spec: 3988, 16/0/0/59, 0/7/22/0, 0
+all rules all labels 24/35
+all rules filtered 15/21
+control exclusions all labels 24/33
+control exclusions filtered 15/19
+no earlier request all labels 24/35
+no earlier request filtered 15/21
+summary to summary_pin outdated
+  tasks up/same/down 5/0/0, equal task change +70.1 points
+  matched 26, before 1, after 20, planned 38, maximum change +81.6 points
+summary to summary_pin forgetting
+  tasks up/same/down 0/4/1, equal task change -10.0 points
+  matched 12, before 2, after 1, planned 19, maximum change +31.6 points
+summary to truncate outdated
+  tasks up/same/down 5/0/0, equal task change +84.3 points
+  matched 23, before 0, after 22, planned 38, maximum change +92.1 points
+truncate to truncate_spec outdated
+  tasks up/same/down 0/0/5, equal task change -75.6 points
+  matched 21, before 20, after 4, planned 38, maximum change -23.7 points
+second-model 12 archived experimental runs
+arm: mean prompt tokens, broken/missing/invalid/total, context current/outdated/both/absent, checks with earlier request in history
+summary: 3112, 2/0/0/44, 29/0/0/0, 0
+truncate: 6859, 5/0/0/44, 0/12/14/0, 0
+truncate_spec: 5902, 12/0/0/44, 0/5/16/0, 0
+all rules all labels 4/17
+all rules filtered 4/12
+control exclusions all labels 4/16
+control exclusions filtered 4/11
+no earlier request all labels 4/17
+no earlier request filtered 4/12
