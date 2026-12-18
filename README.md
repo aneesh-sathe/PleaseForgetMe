@@ -90,7 +90,7 @@ The script compares `rates.csv` and `differences.csv` for DeepSeek and Luna with
 
 ### Verify the comparisons in the report
 
-After extracting the archive, run `uv run python analysis/robustness.py` to repeat just these checks. [The expected output](analysis/tables/robustness.txt) uses the condition names in the [study design](#study-design).
+After extracting the archive, run `uv run python analysis/robustness.py` to repeat just these checks. [The expected output](analysis/tables/robustness.txt) uses `summary_pin` for a summary with the opening request and `truncate` for recent messages with the opening request. The warning and list variants are `truncate_nudge` and `truncate_spec`.
 
 - **Matched checks.** The script pairs the same task, repeat, requirement and feature before it drops unscorable outcomes. With lists, outdated outcomes fell from 60 to 5 among 86 matched DeepSeek checks and from 20 to 4 among 21 Luna checks. The maximum change assigns every unknown outcome against the lists across all 103 and 38 shared checks. The decreases still reach 42.7 and 23.7 percentage points.
 - **Task comparisons.** The script pools checks within each task, then averages the differences across tasks with a denominator on both sides. The direction counts use these same tasks. The main tables pool checks across tasks.
@@ -119,7 +119,7 @@ We used Python 3.13. The [lockfile](uv.lock) pins mini-swe-agent 2.4.6, Harbor 0
 | `openai/gpt-5.6-luna` | OpenAI | 24 | 6 |
 | `qwen/qwen3.8-27b` | DeepInfra | 36 | 12 |
 
-The first three DeepSeek controls used the earlier [September snapshot](docs/decisions/0020-model-snapshot.md). We used a 190,000-token limit on Qwen to leave room for output. See the [sweep configurations](sweeps/) for per-model limits and task selections.
+Three of the 12 DeepSeek controls used the earlier [September snapshot](docs/decisions/0020-model-snapshot.md). We used a 190,000-token limit on Qwen to leave room for output. See the [sweep configurations](sweeps/) for per-model limits and task selections.
 
 - **History budget.** A summary or recent messages get about 3,500 tokens. With lists, the newest list gets 1,500 and recent messages get 2,000. The system prompt, pinned opening request and any earlier list sit outside this budget. The first list remains visible after the second compression.
 - **Prompts.** Read the [summary instructions](src/pfm/agent/policies.py#L20-L38), [warning](src/pfm/agent/policies.py#L216-L235), [requirements prompt](src/pfm/extract.py#L23-L45) and [classification prompt](src/pfm/locate.py#L23-L42).
